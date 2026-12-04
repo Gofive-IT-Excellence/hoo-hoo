@@ -468,6 +468,8 @@ async function sendToN8N() {
     return;
   }
 
+  const usage = window.HooHooUsage?.start(effectiveMode);
+  let usageStatus="ERROR", usageCount=null, usageOutcome="failed";
   const requestVersion = workspaceVersion;
   const isCurrentRequest = () => requestVersion === workspaceVersion;
   const setProgress = message => { if (isCurrentRequest()) statusText.textContent = message; };
@@ -493,6 +495,7 @@ async function sendToN8N() {
       if (!isCurrentRequest()) return;
       resultBox.classList.remove('is-loading');
       renderResultHtml(HooHooCompare.render(result));
+      usageStatus=result.uncertain.length?'ERROR':'SUCCESS'; usageOutcome=result.uncertain.length?'partial':'complete'; usageCount=result.changes.length;
       statusText.textContent = result.uncertain.length ? 'ตรวจเสร็จ — มีรายการต้องตรวจเพิ่มเติม' : 'ตรวจเสร็จแล้ว';
       return;
     }
@@ -618,6 +621,7 @@ setProgress(browserOcr ? "กำลังส่งข้อความและ
       if (!isCurrentRequest()) return;
       resultBox.classList.remove("is-loading");
       renderResultHtml(finalHtml);
+      usageStatus=(json.incomplete||noVerifiedLines)?"ERROR":"SUCCESS"; usageOutcome=(json.incomplete||noVerifiedLines)?"partial":"complete"; usageCount=Number.isInteger(json.correctionCount)?json.correctionCount:null;
       statusText.textContent = noVerifiedLines
         ? 'ยังยืนยันผลตรวจไม่ได้'
         : needsReview ? 'ประมวลผลแล้ว — โปรดตรวจทานกับต้นฉบับ' : 'ประมวลผลเสร็จแล้ว';
@@ -648,6 +652,7 @@ ${JSON.stringify(json, null, 2)}
       : `ตรวจเอกสารไม่สำเร็จ: ${error.message}`;
     statusText.textContent = "ประมวลผลไม่สำเร็จ";
   } finally {
+    usage?.finish(usageStatus,usageCount,controller.signal.aborted?"cancelled":usageOutcome);
     if (!isCurrentRequest()) return;
     activeRequestController = null;
     requestBusy = false;
@@ -1028,6 +1033,8 @@ chatbotForm.addEventListener("submit", async (e) => {
 
   if (!message) return;
 
+  const chatUsage=window.HooHooUsage?.start("chat");
+  let chatSuccess=false;
   addChatMessage(message, "user");
 
   chatbotInput.value = "";
@@ -1053,12 +1060,14 @@ try {
     });
 
     const raw = await response.text();
+    chatSuccess=response.ok;
 
 let answer = raw;
 
 try {
   const data = JSON.parse(raw);
   if (data.message === "Workflow execution failed") {
+    chatSuccess=false;
     answer = "ขออภัยค่ะ ระบบประมวลผลไม่สำเร็จ กรุณาลองส่งคำถามอีกครั้ง";
   } else {
     answer = data.text || data.reply || data.html || data.message || raw;
@@ -1085,7 +1094,7 @@ addChatMessage(
       "เชื่อมต่อ HOO HOO ไม่สำเร็จ",
       "bot"
     );
-  }
+  } finally { chatUsage?.finish(chatSuccess?"SUCCESS":"ERROR"); }
 });
 
 function addChatMessage(text, type) {

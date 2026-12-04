@@ -11,7 +11,10 @@ import io
 import threading
 from proofreading import configured, proofread, validate_lines, LOCAL_MODEL, ModelBusy
 
+from usage_store import usage
+
 app = Flask(__name__)
+app.register_blueprint(usage)
 
 app.config["MAX_CONTENT_LENGTH"] = 32 * 1024 * 1024
 ocr = create_ocr()

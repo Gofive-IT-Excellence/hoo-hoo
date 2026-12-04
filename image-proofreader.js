@@ -144,6 +144,7 @@
     }
     panel.append(heading, list); doc.body.append(coverage, wrapper, panel);
     return {html: '<!doctype html>' + doc.documentElement.outerHTML,
+      correctionCount: report.corrections.length,
       incomplete: report.checked !== report.total,
       lineCoverage: {total: report.total, checked: report.checked, unchecked: report.unchecked}};
   }
