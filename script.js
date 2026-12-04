@@ -1051,6 +1051,7 @@ try {
 
   const response = await fetch(HOOHOO_CHAT_ENDPOINT, {
       method: "POST",
+      signal: AbortSignal.timeout(45000),
       headers: {
         "Content-Type": "application/json"
       },
@@ -1060,7 +1061,7 @@ try {
     });
 
     const raw = await response.text();
-    chatSuccess=response.ok;
+    chatSuccess=response.ok && Boolean(raw.trim());
 
 let answer = raw;
 
