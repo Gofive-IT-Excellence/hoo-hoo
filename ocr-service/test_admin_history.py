@@ -1,4 +1,5 @@
-import os, tempfile, unittest, uuid
+import os, tempfile, unittest, uuid, base64, io
+from PIL import Image
 from flask import Flask
 from usage_store import usage
 from admin_history import admin, initialize, db
@@ -34,6 +35,28 @@ class AdminTests(unittest.TestCase):
   with db() as c:
    self.assertNotIn('test-only-strong-password',str(c.execute('SELECT * FROM admin_config').fetchall()));c.execute('UPDATE admin_sessions SET expires=0')
   self.assertEqual(self.anon.get('/api/admin/details/a').status_code,401)
+ def test_preview_is_private_bounded_and_idempotent(self):
+  self.setup_admin()
+  image=io.BytesIO();Image.new('RGB',(640,120),'white').save(image,format='JPEG')
+  event=dict(id=str(uuid.uuid4()),mode='single',status='SUCCESS',duration_ms=1,details={'file_name':'test.jpg','previews':[{'label':'file A','data_url':'data:image/jpeg;base64,'+base64.b64encode(image.getvalue()).decode()}]})
+  for _ in range(2):self.assertEqual(self.anon.post('/api/usage',json=event).status_code,200)
+  detail=self.c.get('/api/admin/details/'+event['id']).get_json()['details'];url=detail['previews'][0]['url']
+  self.assertNotIn('base64',str(detail));self.assertEqual(detail['previews'][0]['width'],640)
+  self.assertEqual(self.anon.get(url).status_code,401)
+  response=self.c.get(url);self.assertEqual(response.status_code,200);self.assertEqual(response.mimetype,'image/jpeg');self.assertEqual(response.headers['Cache-Control'],'no-store')
+  self.assertEqual(Image.open(io.BytesIO(response.data)).size,(640,120))
+  self.assertEqual(self.c.get(url[:-1]+'9').status_code,404)
+  self.assertNotIn('preview',self.anon.get('/api/logs').get_data(as_text=True))
+  with db() as c:self.assertEqual(c.execute('SELECT COUNT(*) FROM usage_previews').fetchone()[0],1)
+ def test_invalid_previews_do_not_drop_details(self):
+  self.setup_admin()
+  from admin_history import save_details
+  for encoded in ('data:image/svg+xml;base64,abcd','data:image/jpeg;base64,!!!!','data:image/jpeg;base64,'+'a'*200001):
+   event=str(uuid.uuid4());save_details(event,{'bot_output':'kept','previews':[{'data_url':encoded}]})
+   self.assertEqual(self.c.get('/api/admin/details/'+event).get_json()['details']['bot_output'],'kept')
+  image=io.BytesIO();Image.new('RGB',(641,1)).save(image,format='JPEG');event=str(uuid.uuid4())
+  save_details(event,{'previews':[{'data_url':'data:image/jpeg;base64,'+base64.b64encode(image.getvalue()).decode()}]})
+  self.assertEqual(self.c.get('/api/admin/details/'+event).get_json()['details']['previews'],[])
  def test_rate_limit_and_origin(self):
   self.assertEqual(self.c.post('/api/admin/login',json={}).status_code,403)
   for _ in range(5):self.assertEqual(self.c.post('/api/admin/login',json={},headers=H).status_code,401)

@@ -468,7 +468,7 @@ async function sendToN8N() {
     return;
   }
 
-  const usage = window.HooHooUsage?.start(effectiveMode);
+  const usage = window.HooHooUsage?.start(effectiveMode,mode==='compare'?[fileA,fileB]:[fileA]);
   let usageStatus="ERROR", usageCount=null, usageOutcome="failed", usageDetails=null;
   const requestVersion = workspaceVersion;
   const isCurrentRequest = () => requestVersion === workspaceVersion;
