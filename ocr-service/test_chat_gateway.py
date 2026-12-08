@@ -1,4 +1,4 @@
-import io,json,unittest
+import io,json,unittest,threading
 from unittest.mock import patch
 from flask import Flask
 from chat_gateway import chat_gateway,forward
@@ -19,6 +19,19 @@ class ChatTests(unittest.TestCase):
    proxy.assert_not_called()
  def test_upstream_failure_not_success(self):
   with patch('chat_gateway.forward',side_effect=TimeoutError()):self.assertEqual(self.client.post('/chat',json={'message':'สวัสดี'}).status_code,502)
+ def test_busy_chat_rejected_without_blocking_other_requests(self):
+  started=threading.Event();release=threading.Event();responses=[]
+  def slow(message):
+   started.set();release.wait(3);return (b'answer','text/plain')
+  with patch('chat_gateway.forward',side_effect=slow) as upstream:
+   t=threading.Thread(target=lambda:responses.append(self.client.post('/chat',json={'message':'first'}).status_code));t.start()
+   try:
+    self.assertTrue(started.wait(1))
+    other=self.client.application.test_client().post('/chat',json={'message':'second'})
+    self.assertEqual(other.status_code,429);self.assertEqual(other.headers['Retry-After'],'3');self.assertEqual(upstream.call_count,1)
+   finally:release.set();t.join(3)
+  self.assertEqual(responses,[200])
+  with patch('chat_gateway.forward',return_value=(b'next','text/plain')):self.assertEqual(self.client.post('/chat',json={'message':'next'}).status_code,200)
  def test_empty_upstream_is_failure(self):
   with self.assertRaises(ValueError):forward('test',lambda *a,**k:Reply(b''))
 if __name__=='__main__':unittest.main()

@@ -1028,12 +1028,16 @@ function normalizeChatRequest(message) {
 
 
 
+let chatPending=false;
 chatbotForm.addEventListener("submit", async (e) => {
   e.preventDefault();
 
   const message = chatbotInput.value.trim();
 
-  if (!message) return;
+  if (!message || chatPending) return;
+  chatPending=true;
+  const chatSendButton=chatbotForm.querySelector('button[type="submit"]');
+  if(chatSendButton)chatSendButton.disabled=true;
 
   const chatUsage=window.HooHooUsage?.start("chat");
   let chatSuccess=false, chatAnswer="";
@@ -1054,7 +1058,11 @@ try {
   const response = await HooHooChatTransport.send(HOOHOO_CHAT_ENDPOINT, normalizeChatRequest(message));
 
     const raw = await response.text();
-    if (!response.ok) throw new Error("Chat service unavailable");
+    if (!response.ok) {
+      let failure="เชื่อมต่อ HOO HOO ไม่สำเร็จ";
+      try { const parsed=JSON.parse(raw);if(typeof parsed.error==="string")failure=parsed.error; } catch {}
+      throw new Error(failure);
+    }
     chatSuccess=response.ok && Boolean(raw.trim());
 
 let answer = raw;
@@ -1085,11 +1093,12 @@ addChatMessage(
 
   console.error(err);
 
+    chatAnswer=err.message||"เชื่อมต่อ HOO HOO ไม่สำเร็จ";
     addChatMessage(
-      "เชื่อมต่อ HOO HOO ไม่สำเร็จ",
+      chatAnswer,
       "bot"
     );
-  } finally { chatUsage?.finish(chatSuccess?"SUCCESS":"ERROR",null,chatSuccess?"complete":"failed",{user_input:message,bot_output:chatAnswer||"เชื่อมต่อ HOO HOO ไม่สำเร็จ"}); }
+  } finally { chatPending=false;if(chatSendButton)chatSendButton.disabled=false;chatUsage?.finish(chatSuccess?"SUCCESS":"ERROR",null,chatSuccess?"complete":"failed",{user_input:message,bot_output:chatAnswer||"เชื่อมต่อ HOO HOO ไม่สำเร็จ"}); }
 });
 
 function addChatMessage(text, type) {
