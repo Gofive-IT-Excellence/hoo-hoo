@@ -97,7 +97,7 @@ def logout():
 def detail(event_id):
     with db() as c:
         row=c.execute('SELECT details,review FROM usage_details WHERE id=?',(event_id,)).fetchone()
-        previews=c.execute('SELECT slot,width,height,label FROM usage_previews WHERE id=? ORDER BY slot',(event_id,)).fetchall()
+        previews=c.execute("SELECT slot,width,height,label FROM usage_previews WHERE id=? AND id IN (SELECT id FROM usage_events WHERE julianday(timestamp)>=julianday('now','-90 days')) ORDER BY slot",(event_id,)).fetchall()
     details=json.loads(row[0]) if row else None
     if details is not None:
         details['previews']=[dict(slot=p[0],width=p[1],height=p[2],label=p[3],url=f'/api/admin/details/{event_id}/preview/{p[0]}') for p in previews]
@@ -106,7 +106,7 @@ def detail(event_id):
 @admin.get('/api/admin/details/<event_id>/preview/<int:slot>')
 @protected
 def preview(event_id,slot):
-    with db() as c:row=c.execute('SELECT image FROM usage_previews WHERE id=? AND slot=?',(event_id,slot)).fetchone()
+    with db() as c:row=c.execute("SELECT image FROM usage_previews WHERE id=? AND slot=? AND id IN (SELECT id FROM usage_events WHERE julianday(timestamp)>=julianday('now','-90 days'))",(event_id,slot)).fetchone()
     if not row:return jsonify(error='ไม่มีภาพตัวอย่างสำหรับรายการนี้'),404
     return Response(row[0],mimetype='image/jpeg',headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Disposition':'inline'})
 

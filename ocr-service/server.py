@@ -14,12 +14,14 @@ from proofreading import configured, proofread, validate_lines, LOCAL_MODEL, Mod
 from usage_store import usage
 from chat_gateway import chat_gateway
 from admin_history import admin, initialize
+from preview_retention import start_preview_retention
 
 app = Flask(__name__)
 app.register_blueprint(usage)
 app.register_blueprint(chat_gateway)
 app.register_blueprint(admin)
 initialize()
+start_preview_retention()
 
 app.config["MAX_CONTENT_LENGTH"] = 32 * 1024 * 1024
 ocr = create_ocr()
