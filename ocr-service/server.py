@@ -12,9 +12,11 @@ import threading
 from proofreading import configured, proofread, validate_lines, LOCAL_MODEL, ModelBusy
 
 from usage_store import usage
+from chat_gateway import chat_gateway
 
 app = Flask(__name__)
 app.register_blueprint(usage)
+app.register_blueprint(chat_gateway)
 
 app.config["MAX_CONTENT_LENGTH"] = 32 * 1024 * 1024
 ocr = create_ocr()

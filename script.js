@@ -5,7 +5,7 @@ const TEXT_ENDPOINT =
 "/document/text";
 
 const HOOHOO_CHAT_ENDPOINT =
-"https://n8n.tks.co.th/webhook/hoohoo-chat";
+"/chat";
 
 const OCR_COMPARE_ENDPOINT =
 "https://n8n.tks.co.th/webhook/thai-ocr-compare";
@@ -1061,6 +1061,7 @@ try {
     });
 
     const raw = await response.text();
+    if (!response.ok) throw new Error("Chat service unavailable");
     chatSuccess=response.ok && Boolean(raw.trim());
 
 let answer = raw;
