@@ -1,0 +1,4 @@
+const {test}=require('node:test');const assert=require('node:assert/strict');const {send}=require('../chat-transport.js');
+test('transient gateway timeout retries once and returns the real answer',async()=>{const calls=[];const result=await send('/chat','คำถาม',async(url,options)=>{calls.push({url,body:JSON.parse(options.body)});return calls.length===1?{status:502}:{status:200,answer:'คำตอบ'};});assert.equal(result.answer,'คำตอบ');assert.equal(calls.length,2);assert.deepEqual(calls[0],calls[1]);});
+test('persistent gateway failure is bounded to two attempts',async()=>{let count=0;const r=await send('/chat','test',async()=>{count++;return {status:502};});assert.equal(count,2);assert.equal(r.status,502);});
+test('validation errors and successful responses are not repeated',async()=>{for(const status of [200,400,401,429]){let count=0;const r=await send('/chat','test',async()=>{count++;return {status};});assert.equal(count,1);assert.equal(r.status,status);}});

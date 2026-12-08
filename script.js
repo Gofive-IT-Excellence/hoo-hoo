@@ -1049,16 +1049,7 @@ chatbotMessages.scrollTop = chatbotMessages.scrollHeight;
 
 try {
 
-  const response = await fetch(HOOHOO_CHAT_ENDPOINT, {
-      method: "POST",
-      signal: AbortSignal.timeout(45000),
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        message: normalizeChatRequest(message)
-      })
-    });
+  const response = await HooHooChatTransport.send(HOOHOO_CHAT_ENDPOINT, normalizeChatRequest(message));
 
     const raw = await response.text();
     if (!response.ok) throw new Error("Chat service unavailable");

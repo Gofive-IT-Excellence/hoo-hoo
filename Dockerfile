@@ -16,7 +16,7 @@ RUN python bundle_language_model.py
 RUN python bundle_document_models.py
 RUN python bundle_models.py && rm -rf /root/.paddlex /root/.cache
 WORKDIR /app
-COPY index.html styles.css usage-tracker.js script.js welcome.js welcome.css compare-browser.js image-proofreader.js ocr-word-locator.js ocr-word-locator-v2.js /app/site/
+COPY index.html styles.css usage-tracker.js chat-transport.js script.js welcome.js welcome.css compare-browser.js image-proofreader.js ocr-word-locator.js ocr-word-locator-v2.js /app/site/
 COPY dashboard /app/site/dashboard
 COPY assets /app/site/assets
 COPY vendor /app/site/vendor
