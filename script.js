@@ -469,7 +469,7 @@ async function sendToN8N() {
   }
 
   const usage = window.HooHooUsage?.start(effectiveMode);
-  let usageStatus="ERROR", usageCount=null, usageOutcome="failed";
+  let usageStatus="ERROR", usageCount=null, usageOutcome="failed", usageDetails=null;
   const requestVersion = workspaceVersion;
   const isCurrentRequest = () => requestVersion === workspaceVersion;
   const setProgress = message => { if (isCurrentRequest()) statusText.textContent = message; };
@@ -495,6 +495,7 @@ async function sendToN8N() {
       if (!isCurrentRequest()) return;
       resultBox.classList.remove('is-loading');
       renderResultHtml(HooHooCompare.render(result));
+      usageDetails={file_name:[fileA.name,fileB.name].join(' / '),bot_output:result.uncertain.length?'มีรายการต้องตรวจเพิ่มเติม':'ประมวลผลการเปรียบเทียบเสร็จ',corrections:result.changes.slice(0,100).map(c=>({wrong:c.before||'(ไม่มีข้อความ)',correct:c.after||'(ข้อความหาย)',context:c.contextA||''}))};
       usageStatus=result.uncertain.length?'ERROR':'SUCCESS'; usageOutcome=result.uncertain.length?'partial':'complete'; usageCount=result.changes.length;
       statusText.textContent = result.uncertain.length ? 'ตรวจเสร็จ — มีรายการต้องตรวจเพิ่มเติม' : 'ตรวจเสร็จแล้ว';
       return;
@@ -621,6 +622,7 @@ setProgress(browserOcr ? "กำลังส่งข้อความและ
       if (!isCurrentRequest()) return;
       resultBox.classList.remove("is-loading");
       renderResultHtml(finalHtml);
+      usageDetails=window.HooHooUsage?.fromHtml(finalHtml,fileA.name);
       usageStatus=(json.incomplete||noVerifiedLines)?"ERROR":"SUCCESS"; usageOutcome=(json.incomplete||noVerifiedLines)?"partial":"complete"; usageCount=Number.isInteger(json.correctionCount)?json.correctionCount:null;
       statusText.textContent = noVerifiedLines
         ? 'ยังยืนยันผลตรวจไม่ได้'
@@ -652,7 +654,7 @@ ${JSON.stringify(json, null, 2)}
       : `ตรวจเอกสารไม่สำเร็จ: ${error.message}`;
     statusText.textContent = "ประมวลผลไม่สำเร็จ";
   } finally {
-    usage?.finish(usageStatus,usageCount,controller.signal.aborted?"cancelled":usageOutcome);
+    usage?.finish(usageStatus,usageCount,controller.signal.aborted?"cancelled":usageOutcome,usageDetails);
     if (!isCurrentRequest()) return;
     activeRequestController = null;
     requestBusy = false;
@@ -1034,7 +1036,7 @@ chatbotForm.addEventListener("submit", async (e) => {
   if (!message) return;
 
   const chatUsage=window.HooHooUsage?.start("chat");
-  let chatSuccess=false;
+  let chatSuccess=false, chatAnswer="";
   addChatMessage(message, "user");
 
   chatbotInput.value = "";
@@ -1071,7 +1073,7 @@ try {
 
 
 typingIndicator.remove();
-
+chatAnswer=answer||"HOO HOO ยังไม่มีคำตอบ";
 addChatMessage(
   answer || "HOO HOO ยังไม่มีคำตอบ",
   "bot"
@@ -1087,7 +1089,7 @@ addChatMessage(
       "เชื่อมต่อ HOO HOO ไม่สำเร็จ",
       "bot"
     );
-  } finally { chatUsage?.finish(chatSuccess?"SUCCESS":"ERROR"); }
+  } finally { chatUsage?.finish(chatSuccess?"SUCCESS":"ERROR",null,chatSuccess?"complete":"failed",{user_input:message,bot_output:chatAnswer||"เชื่อมต่อ HOO HOO ไม่สำเร็จ"}); }
 });
 
 function addChatMessage(text, type) {

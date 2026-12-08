@@ -26,6 +26,8 @@ def record():
     try:
         with connect() as c:
             c.execute('INSERT OR IGNORE INTO usage_events VALUES (?,?,?,?,?,?,?)',(event_id,datetime.now(timezone.utc).isoformat(),mode,status,duration,count,outcome))
+        from admin_history import save_details
+        save_details(event_id,data.get("details"))
         return jsonify(saved=True,id=event_id),200
     except (sqlite3.Error,OSError):return jsonify(error='Usage storage unavailable'),503
 @usage.get('/api/logs')

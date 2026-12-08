@@ -78,7 +78,7 @@ function safeMetadata(value: string): Record<string, unknown> {
   }
 }
 
-export default function Home() {
+function Home() {
   const [page, setPage] = useState("Overview");
   const [logs, setLogs] = useState<Log[]>([]);
   const [range, setRange] = useState("All time");
@@ -305,8 +305,13 @@ function executiveSummary(logs: Log[]) {
   return `มีงานทั้งหมด ${logs.length} รายการ สำเร็จ ${logs.length-errors.length} รายการ ไม่สำเร็จ ${errors.length} รายการ เวลาเฉลี่ยตามที่บันทึกไว้ ${(avg/1000).toFixed(1)} วินาที${worst?.wrong_count ? ` ไฟล์ ${worst.file_name || "ไม่ระบุชื่อ"} มีจุดแนะนำให้แก้มากที่สุด ${worst.wrong_count} จุด` : ""} สถิตินี้แสดงประวัติที่บันทึกไว้ ไม่ใช่การตรวจความถูกต้องของ OCR ใหม่`;
 }
 
+type PrivateDetail={file_name:string;user_input:string;bot_output:string;corrections:{wrong:string;correct:string;context:string}[]};
 function LogDetail({ log, onClose }: { log: Log; onClose: () => void }) {
-  return <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && onClose()}><section className="detail-modal" role="dialog" aria-modal="true" aria-label="Execution details"><div className="detail-head"><div><span>EXECUTION #{log.id}</span><h2>{displayFlowName(log.flow_name)}</h2></div><button onClick={onClose} aria-label="Close">×</button></div><div className="detail-status"><StatusPill status={log.status} /><span>{new Date(log.timestamp).toLocaleString()}</span><span>{(log.duration_ms / 1000).toFixed(2)} seconds</span></div><div className="detail-grid"><div><small>FILE</small><b>{log.file_name || "No file"}</b></div><div><small>SYSTEM</small><b>{log.system_type}</b></div><div><small>MODEL</small><b>{log.model}</b></div><div><small>WRONG COUNT</small><b className={log.wrong_count ? "danger-text" : ""}>{log.wrong_count}</b></div></div><div className="detail-copy"><small>USER INPUT</small><p>{log.user_input || "—"}</p><small>BOT OUTPUT</small><p>{log.bot_output || "—"}</p></div><div className="metadata-box"><small>METADATA · JSON</small><pre>{JSON.stringify(log.metadata, null, 2)}</pre></div><div className="detail-actions"><button className="outline-button" onClick={() => navigator.clipboard?.writeText(JSON.stringify(log, null, 2))}>Copy JSON</button><button className="primary-button" onClick={onClose}>Done</button></div></section></div>;
+  const [data,setData]=useState<PrivateDetail|null>(null),[review,setReview]=useState('unreviewed'),[error,setError]=useState(''),[loading,setLoading]=useState(true);
+  useEffect(()=>{let active=true;fetch('/api/admin/details/'+encodeURIComponent(log.id),{cache:'no-store'}).then(async r=>{if(!r.ok)throw Error(r.status===401?'session หมดอายุ กรุณาเข้าสู่ระบบใหม่':'อ่านรายละเอียดไม่ได้');return r.json();}).then(d=>{if(active){setData(d.details);setReview(d.review);}}).catch(e=>active&&setError(e.message)).finally(()=>active&&setLoading(false));return()=>{active=false;};},[log.id]);
+  const saveReview=async(value:string)=>{setError('');try{const r=await fetch('/api/admin/details/'+encodeURIComponent(log.id)+'/review',{method:'POST',headers:adminHeaders,body:JSON.stringify({review:value})});if(!r.ok)throw Error('บันทึกการตรวจทานไม่สำเร็จ');setReview(value);}catch(e){setError((e as Error).message);}};
+  const chat=log.system_type==='CHAT';
+  return <div className="modal-backdrop" onMouseDown={e=>e.target===e.currentTarget&&onClose()}><section className="detail-modal" role="dialog" aria-modal="true" aria-label="รายละเอียดผลการทำงาน"><div className="detail-head"><h2>{displayFlowName(log.flow_name)}</h2><button onClick={onClose} aria-label="ปิด">×</button></div><div className="detail-status"><StatusPill status={log.status}/><span>{new Date(log.timestamp).toLocaleString('th-TH')}</span><span>{(log.duration_ms/1000).toFixed(2)} วินาที</span></div><p>สถานะสำเร็จหมายถึงประมวลผลเสร็จ ยังไม่ได้ยืนยันว่าเนื้อหาถูกต้อง</p>{loading?<p>กำลังอ่านรายละเอียด…</p>:!data?<p>รายการนี้ไม่มีเนื้อหาย้อนหลัง ระบบเดิมเก็บเฉพาะสถิติ รายละเอียดจะมีในงานใหม่หลังตั้งค่าผู้ดูแลแล้ว</p>:<><div className="detail-copy">{data.file_name&&<><h3>ไฟล์</h3><p>{data.file_name}</p></>}{chat?<><h3>คำถาม</h3><p>{data.user_input||'ไม่ได้บันทึก'}</p><h3>คำตอบแชท</h3><p>{data.bot_output||'ไม่มีคำตอบ'}</p></>:<><h3>{log.flow_name.includes('เปรียบเทียบ')?'ความต่างที่พบ':'คำแนะนำที่ตรวจพบ'} ({data.corrections.length})</h3>{data.corrections.map((c,i)=><article className="review-correction" key={i}><b>{c.wrong} → {c.correct}</b>{c.context&&<p>{c.context}</p>}</article>)}{!data.corrections.length&&<p>ไม่มีรายการคำแก้ที่บันทึกไว้ โปรดอ่านผลสรุปด้านล่าง</p>}<details><summary>ข้อความผลตรวจที่บันทึกไว้</summary><p>{data.bot_output||'ไม่มีข้อความผลตรวจ'}</p></details></>}</div><h3>ผลตรวจทานของผู้ดูแล</h3><select aria-label="ผลตรวจทาน" value={review} onChange={e=>void saveReview(e.target.value)}><option value="unreviewed">ยังไม่ได้ตรวจทาน</option><option value="correct">ตรวจแล้วถูกต้อง</option><option value="incorrect">พบคำตอบหรือคำแนะนำไม่ถูกต้อง</option></select></>}{error&&<p role="alert">{error}</p>}<div className="detail-actions"><button className="primary-button" onClick={onClose}>ปิดรายละเอียด</button></div></section></div>;
 }
 
 function Performance({ logs }: { logs: Log[] }) {
@@ -327,4 +332,17 @@ function Reports({ logs, exportCsv, exportPdf }: { logs: Log[]; exportCsv: () =>
 
 function Settings({ connected, paused, setPaused }: { connected: boolean; paused: boolean; setPaused: (v:boolean)=>void }) {
  return <section className="panel settings-main"><h2>การเชื่อมต่อข้อมูลสถิติ</h2><p>แดชบอร์ดอ่านข้อมูลผ่าน /api/logs ไม่เปลี่ยน workflow ตรวจเอกสาร</p><div className="connection-card"><div className="db-icon">▦</div><div><b>บันทึกการใช้งาน</b><span>ข้อมูลที่บันทึกไว้ใน n8n</span></div><StatusPill status={connected ? "SUCCESS" : "ERROR"} /></div><div className="setting-row"><div><b>อัปเดตข้อมูลทุก 5 วินาที</b><span>เปิดหรือพักการอ่านข้อมูลอัตโนมัติ</span></div><label className="switch"><input aria-label="อัปเดตข้อมูลอัตโนมัติ" type="checkbox" checked={!paused} onChange={e=>setPaused(!e.target.checked)} /><i /></label></div></section>;
+}
+
+const adminHeaders = {'Content-Type':'application/json','X-HooHoo-Admin':'1'};
+export default function AdminDashboard() {
+  const [state,setState]=useState<'loading'|'login'|'setup'|'ready'>('loading');
+  const [error,setError]=useState('');
+  useEffect(()=>{fetch('/api/admin/session',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error();return r.json();}).then(d=>setState(d.authenticated?'ready':d.configured?'login':'setup')).catch(()=>{setState('login');setError('เชื่อมต่อบริการผู้ดูแลไม่ได้');});},[]);
+  const submit=async(e:React.FormEvent<HTMLFormElement>)=>{
+    e.preventDefault();setError('');const form=new FormData(e.currentTarget);
+    try {const r=await fetch('/api/admin/'+(state==='setup'?'setup':'login'),{method:'POST',headers:adminHeaders,body:JSON.stringify(Object.fromEntries(form))});const d=await r.json();if(!r.ok)throw Error(d.error||'เข้าสู่ระบบไม่ได้');history.replaceState(null,'',location.pathname);setState('ready');}catch(e){setError(e instanceof Error?e.message:'เชื่อมต่อไม่ได้');}
+  };
+  if(state==='ready')return <><button className="admin-logout" onClick={async()=>{await fetch('/api/admin/logout',{method:'POST',headers:adminHeaders});location.reload();}}>ออกจากระบบผู้ดูแล</button><Home /></>;
+  return <main className="admin-login"><section className="panel"><h1>{state==='setup'?'ตั้งค่าผู้ดูแล HOO HOO':'เข้าสู่ระบบผู้ดูแล'}</h1><p>รายละเอียดผลตรวจและบทสนทนาเปิดได้เฉพาะผู้ดูแลที่เข้าสู่ระบบ</p>{state==='loading'?<p>กำลังตรวจสอบสิทธิ์…</p>:<form onSubmit={submit}>{state==='setup'&&<><p>ใช้รหัสตั้งค่าจากเซิร์ฟเวอร์ครั้งเดียว แล้วตั้งรหัสผ่านของคุณ รายละเอียดงานใหม่จะเริ่มเก็บหลังตั้งค่าเสร็จ</p><label>รหัสตั้งค่าครั้งแรก<input name="token" type="password" required autoComplete="off" /></label></>}<label>ชื่อผู้ดูแล<input name="username" required maxLength={100} autoComplete="username" /></label><label>รหัสผ่าน<input name="password" type="password" minLength={state==='setup'?12:1} maxLength={256} required autoComplete={state==='setup'?'new-password':'current-password'} /></label>{error&&<p role="alert">{error}</p>}<button className="primary-button">{state==='setup'?'สร้างบัญชีผู้ดูแล':'เข้าสู่ระบบ'}</button></form>}</section></main>;
 }
