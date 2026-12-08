@@ -20,6 +20,8 @@ def prune_expired_previews(now=None):
             SELECT id FROM usage_events
             WHERE julianday(timestamp) < julianday(?, '-90 days')
         )''', (reference,)).rowcount
+        connection.execute('INSERT OR REPLACE INTO admin_config VALUES (?,?)', ('preview_retention_last_run', reference))
+        connection.execute('INSERT OR REPLACE INTO admin_config VALUES (?,?)', ('preview_retention_days', str(RETENTION_DAYS)))
     return deleted
 
 
