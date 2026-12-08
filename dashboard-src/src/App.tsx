@@ -252,7 +252,12 @@ function Overview({ logs, stats, connected, paused, setPaused, notify, onSelect,
     return `${flowColors[index % flowColors.length]} ${start}% ${flowCursor}%`;
   }).join(", ");
   const pagesProcessed = logs.reduce((sum, log) => sum + Number(log.metadata.pages || log.metadata.page_count || 0), 0);
-  const confidenceRows = logs.map(log => Number(log.metadata.confidence || 0)).filter(Boolean);
+  const confidenceRows = logs.flatMap(log => {
+    const raw = log.metadata.confidence;
+    if (raw === null || raw === undefined || raw === '') return [];
+    const value = Number(raw);
+    return Number.isFinite(value) && value >= 0 && value <= 1 ? [value] : [];
+  });
   const avgConfidence = confidenceRows.length ? confidenceRows.reduce((a, b) => a + b, 0) / confidenceRows.length * 100 : 0;
   const kpis = [
     ["งานตรวจทั้งหมด", totalFiles.toLocaleString(), "จากข้อมูลล่าสุด", "↑", hourlyTrend],
@@ -277,7 +282,7 @@ function Overview({ logs, stats, connected, paused, setPaused, notify, onSelect,
     </section>
 
     <section className="row thirds">
-      <article className="panel ocr-stats"><PanelHead title="สถิติการอ่านข้อความ" sub="ข้อมูลที่ workflow บันทึกไว้" /><div className="gauge-row"><div className="gauge"><div><b>{confidenceRows.length ? `${avgConfidence.toFixed(1)}%` : "—"}</b><span>ความมั่นใจ</span></div></div><div className="metric-stack"><span><small>หน้าที่ประมวลผล</small><b>{pagesProcessed ? pagesProcessed.toLocaleString() : "ไม่ได้บันทึก"}</b></span><span><small>จุดที่แนะนำให้แก้</small><b>{logs.reduce((n, l) => n + l.wrong_count, 0).toLocaleString()}</b></span><span><small>งานอ่านข้อความ</small><b>{logs.filter(l => /OCR/i.test(l.system_type)).length.toLocaleString()}</b></span></div></div></article>
+      <article className="panel ocr-stats"><PanelHead title="สถิติการอ่านข้อความ" sub="ข้อมูลที่ workflow บันทึกไว้" /><div className="gauge-row"><div className="gauge" role="img" aria-label={confidenceRows.length ? `ความมั่นใจเฉลี่ย ${avgConfidence.toFixed(1)}%` : 'ยังไม่มีข้อมูลความมั่นใจ'}><svg viewBox="0 0 120 120" aria-hidden="true"><circle className="gauge-track" cx="60" cy="60" r="50" />{confidenceRows.length > 0 && <circle className="gauge-value" cx="60" cy="60" r="50" pathLength="100" strokeDasharray={`${avgConfidence} 100`} transform="rotate(-90 60 60)" />}</svg><div><b>{confidenceRows.length ? `${avgConfidence.toFixed(1)}%` : "—"}</b><span>{confidenceRows.length ? 'ความมั่นใจ' : 'ยังไม่มีข้อมูล'}</span></div></div><div className="metric-stack"><span><small>หน้าที่ประมวลผล</small><b>{pagesProcessed ? pagesProcessed.toLocaleString() : "ไม่ได้บันทึก"}</b></span><span><small>จุดที่แนะนำให้แก้</small><b>{logs.reduce((n, l) => n + l.wrong_count, 0).toLocaleString()}</b></span><span><small>งานอ่านข้อความ</small><b>{logs.filter(l => /OCR/i.test(l.system_type)).length.toLocaleString()}</b></span></div></div></article>
       <article className="panel error-center"><PanelHead title="งานที่ไม่สำเร็จ" sub="ข้อมูลล่าสุด" action="ดูงานไม่สำเร็จ" onAction={() => onNavigate("Errors")} /><div className="error-big"><div><b>{stats.errors}</b><span>งานไม่สำเร็จ</span></div><span>{logs.length} executions</span></div><div className="bar-list">{flowCounts.slice(0, 4).map(([name, count]) => <div key={name}><span>{name}<b>{count}</b></span><i><em style={{ width: `${logs.length ? count / logs.length * 100 : 0}%` }} /></i></div>)}</div></article>
       <article className="panel system-health"><PanelHead title="สถานะการเชื่อมข้อมูล" sub="สถานะการเชื่อมต่อจริง" action={connected ? "Live" : "Offline"} /><div className="score"><div className="score-ring">{connected ? "LIVE" : "OFF"}</div><div><b>{connected ? "เชื่อมต่อบันทึกการใช้งานแล้ว" : "ยังเชื่อมต่อไม่ได้"}</b><span>ตรวจสอบทุก 5 วินาที</span></div></div>{[["API บันทึกการใช้งาน", connected ? "Operational" : "Unavailable"], ["Data Table", connected ? "Connected" : "Unknown"]].map(r => <div className="service" key={r[0]}><i /><span><b>{r[0]}</b><small>{r[1]}</small></span><em>{connected ? "✓" : "!"}</em></div>)}</article>
     </section>
