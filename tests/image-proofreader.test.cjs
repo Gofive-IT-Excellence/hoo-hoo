@@ -743,3 +743,18 @@ test('context review preserves rights variants, company names and the Baht curre
   assert.deepEqual(audit.reviewCorrection('batb','bath','Take a batb'),{wrong:'batb',correct:'bath'});
   assert.deepEqual(audit.reviewCorrection('ประกน','ประกัน','เอกสารคำประกน'),{wrong:'ประกน',correct:'ประกัน'});
 });
+
+test('missing karan in the common noun brand is recovered without a model suggestion',()=>{
+ const r=region('แบรนดเราเพียน',30);
+ const ocr={width:800,height:200,paddleRegions:[r],lines:[{text:r.text,confidence:95,glyphs:r.characters}]};
+ const result=locator.reanchor(audit.render({total:1,checked:1,unchecked:[],corrections:[]},'test.png').html,ocr);
+ const doc=new DOMParser().parseFromString(result.html,'text/html');
+ assert.ok([...doc.querySelectorAll('li')].some(n=>n.querySelector('mark')?.textContent==='แบรนด'&&n.querySelector('b')?.textContent==='แบรนด์'));
+ assert.equal(result.located,1);
+});
+test('correct brand spelling and longer personal names do not receive the karan correction',()=>{
+ for(const text of ['แบรนด์เราเพี้ยน','แบรนดอน','แบรนด์']){
+  const r=region(text,30);const result=locator.reanchor(audit.render({total:1,checked:1,unchecked:[],corrections:[]},'test.png').html,{width:800,height:200,paddleRegions:[r],lines:[{text,confidence:95,glyphs:r.characters}]});
+  assert.equal(result.reviewCount,0,text);assert.equal(result.located,0,text);
+ }
+});

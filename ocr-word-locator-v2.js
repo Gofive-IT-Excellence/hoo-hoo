@@ -4,7 +4,7 @@
   const valid=b=>Array.isArray(b)&&b.length===4&&b.every(Number.isFinite)&&b[2]>b[0]&&b[3]>b[1];
   const union=bs=>[Math.min(...bs.map(b=>b[0])),Math.min(...bs.map(b=>b[1])),Math.max(...bs.map(b=>b[2])),Math.max(...bs.map(b=>b[3]))];
   // Narrow spelling rules; never treat an arbitrary AI replacement as verified.
-  const clearPairs=new Map(Object.entries({'อนุญาติ':'อนุญาต','ประมวณผล':'ประมวลผล','บริสัท':'บริษัท','ข้อมุล':'ข้อมูล','ข้อตวาม':'ข้อความ','บันทก':'บันทึก','ลกษณะ':'ลักษณะ','กำนด':'กำหนด','กํานด':'กำหนด','หน่ยว':'หน่วย','รายล่ะเอียด':'รายละเอียด','ทังหมด':'ทั้งหมด','ปรากฎ':'ปรากฏ','สังเกตุ':'สังเกต','คำนวน':'คำนวณ','บอกล':'บอกลา','วิดีโด':'วิดีโอ','พรีเซนต':'พรีเซนต์','Goegle':'Google','วิดิทัศน์':'วีดิทัศน์','วิดีทัศน์':'วีดิทัศน์','วีดีทัศน์':'วีดิทัศน์','ประศบภัย':'ประสบภัย','ชวย':'ช่วย','ผู':'ผู้','ทวม':'ท่วม','ภากไต้':'ภาคใต้','ฝรัง':'ฝรั่ง','ได':'ได้','อยา':'อย่า','ประโยบ':'ประโยค','ทก':'ทุก','จรง':'จริง','จินตนากาน':'จินตนาการ','Banano':'Banana','เงน':'เงิน','คณ':'คุณ','สามารด':'สามารถ','สถานการณ':'สถานการณ์','รถยนต':'รถยนต์','ประกน':'ประกัน','ชอย':'ชอบ','อินโฟกราฟฟิก':'อินโฟกราฟิก','บ้าล':'บ้าน','ประหยด':'ประหยัด','ประหยับ':'ประหยัด','ประหยัม':'ประหยัด','ง่าน':'ง่าย'}));
+  const clearPairs=new Map(Object.entries({'แบรนด':'แบรนด์','อนุญาติ':'อนุญาต','ประมวณผล':'ประมวลผล','บริสัท':'บริษัท','ข้อมุล':'ข้อมูล','ข้อตวาม':'ข้อความ','บันทก':'บันทึก','ลกษณะ':'ลักษณะ','กำนด':'กำหนด','กํานด':'กำหนด','หน่ยว':'หน่วย','รายล่ะเอียด':'รายละเอียด','ทังหมด':'ทั้งหมด','ปรากฎ':'ปรากฏ','สังเกตุ':'สังเกต','คำนวน':'คำนวณ','บอกล':'บอกลา','วิดีโด':'วิดีโอ','พรีเซนต':'พรีเซนต์','Goegle':'Google','วิดิทัศน์':'วีดิทัศน์','วิดีทัศน์':'วีดิทัศน์','วีดีทัศน์':'วีดิทัศน์','ประศบภัย':'ประสบภัย','ชวย':'ช่วย','ผู':'ผู้','ทวม':'ท่วม','ภากไต้':'ภาคใต้','ฝรัง':'ฝรั่ง','ได':'ได้','อยา':'อย่า','ประโยบ':'ประโยค','ทก':'ทุก','จรง':'จริง','จินตนากาน':'จินตนาการ','Banano':'Banana','เงน':'เงิน','คณ':'คุณ','สามารด':'สามารถ','สถานการณ':'สถานการณ์','รถยนต':'รถยนต์','ประกน':'ประกัน','ชอย':'ชอบ','อินโฟกราฟฟิก':'อินโฟกราฟิก','บ้าล':'บ้าน','ประหยด':'ประหยัด','ประหยับ':'ประหยัด','ประหยัม':'ประหยัด','ง่าน':'ง่าย'}));
   // Require nearby text where the OCR token can also occur in valid usage.
   const contextPairs = new Map([
     ['ละบาย', {correct: 'ระบาย', before: /(?:^|ยังพอ)$/, after: /^ได้/}],
@@ -81,6 +81,15 @@
     ['ประคอบการ', {correct: 'ประกอบการ', before: /ผู้$/, after: /^น้อยราย/}]
   ]);
   function matchesSpellingContext(word, text, start) {
+    // A missing karan in the common noun must not edit a longer personal name.
+    if (word === 'แบรนด') {
+      const end = start + word.length;
+      if (/^[\p{M}]/u.test(text.slice(end))) return false;
+      if (/[ก-๙]/u.test(text[end] || '')) {
+        if (typeof Intl.Segmenter !== 'function') return false;
+        if (![...new Intl.Segmenter('th', {granularity:'word'}).segment(text)].some(p => p.index === end)) return false;
+      }
+    }
     const pair = contextPairs.get(word);
     return !pair || pair.before.test(text.slice(0, start)) &&
       pair.after.test(text.slice(start + word.length));
@@ -188,7 +197,7 @@
         const end = start + original.length;
         // A following vowel/tone mark belongs to this glyph. Do not match
         // ได inside the already correct ได้ (or any equivalent partial word).
-        if (!/^[\p{M}]/u.test(region.text.slice(end)) && completeLatinSpan(region.text,start,end)) matches.push({region, start, end});
+        if (matchesSpellingContext(original,region.text,start) && !/^[\p{M}]/u.test(region.text.slice(end)) && completeLatinSpan(region.text,start,end)) matches.push({region, start, end});
         start = region.text.indexOf(original, start + Math.max(1, original.length));
       }
     }
