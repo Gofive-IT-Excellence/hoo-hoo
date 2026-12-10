@@ -608,7 +608,7 @@ setProgress(browserOcr ? "กำลังส่งข้อความและ
         }
       } else if (effectiveMode === 'text-proofreader' && isPdfFile(fileA)) {
         try {
-          const checked = await HooHooWordLocator.annotatePdf(html, fileA, setProgress, {hoverOnly:true});
+          const checked = await HooHooWordLocator.annotatePdf(html, fileA, setProgress, {hoverOnly:true,sourcePages:json.sourcePages});
           finalHtml = checked.html;
           needsReview = checked.count > 0;
         } catch (error) {

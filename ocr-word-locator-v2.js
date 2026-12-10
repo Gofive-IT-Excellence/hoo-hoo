@@ -1254,7 +1254,30 @@
     const audit=typeof module!=='undefined'&&module.exports?require('./image-proofreader.js'):root.HooHooImageAudit;
     return audit?.reviewCorrection?audit.reviewCorrection(wrong,correct,context):{wrong,correct};
   };
-  async function annotatePdf(html,file,progress=()=>{},{hoverOnly=false,pdfjs:pdfjsOverride,readPage=read}={}){
+  function pdfSourceMatches(sourcePage, wrong) {
+    if(!sourcePage?.chars?.length)return [];
+    const units=[];
+    for(const glyph of sourcePage.chars){
+      if(!Array.isArray(glyph.box)||glyph.box.length!==4||!glyph.box.every(Number.isFinite))continue;
+      for(const ch of String(glyph.text||'').normalize('NFC')){
+        if(ch!==';')units.push({ch:/\s/u.test(ch)?' ':ch,box:glyph.box});
+      }
+    }
+    const text=units.map(g=>g.ch).join(''),word=wrong.normalize('NFC').replace(/\s/g,'');
+    if(!word)return [];
+    const matches=[];let at=text.indexOf(word);
+    while(at>=0){
+      const after=text.slice(at+word.length);
+      const latinBoundary=(/^[a-z0-9]/i.test(word)&&/[a-z0-9]/i.test(text[at-1]||'')) || (/[a-z0-9]$/i.test(word)&&/^[a-z0-9]/i.test(after));
+      if(!latinBoundary&&!/^[\p{M}]/u.test(after)){
+        const chars=units.slice(at,at+word.length),box=[Math.min(...chars.map(g=>g.box[0])),Math.min(...chars.map(g=>g.box[1])),Math.max(...chars.map(g=>g.box[2])),Math.max(...chars.map(g=>g.box[3]))];
+        if(valid(box))matches.push({box,line:word});
+      }
+      at=text.indexOf(word,at+word.length);
+    }
+    return matches;
+  }
+  async function annotatePdf(html,file,progress=()=>{},{hoverOnly=false,pdfjs:pdfjsOverride,readPage=read,sourcePages=[]}={}){
     const doc=new DOMParser().parseFromString(html,'text/html');
     const candidates=[...doc.querySelectorAll('.correction-panel li')].map(li=>({wrong:li.querySelector('.correction-wrong')?.textContent.trim(),correct:li.querySelector('.correction-correct')?.textContent.trim()})).filter(c=>c.wrong&&c.correct)
       .map(c=>hoverOnly?correctionWordSpan(c.wrong,c.correct):c).filter(Boolean);
@@ -1283,6 +1306,14 @@
         wrap.style.cssText='position:relative;width:100%;margin-bottom:16px;background:white';
         if (hoverOnly) wrap.dataset.correctOnHover = 'true';
         img.src=canvas.toDataURL('image/png');img.alt='หน้า '+n;img.style.cssText='display:block;width:100%;height:auto';wrap.append(img);
+        if(hoverOnly&&doc.body.dataset.sourceTextVerified==='true'&&sourcePages[n-1]?.chars?.length){
+          for(const c of candidates){
+            for(const match of pdfSourceMatches(sourcePages[n-1],c.wrong)){
+              if(addOverlay(doc,wrap,match,{width:1000,height:1000},c.wrong,c.correct))count++;
+            }
+          }
+          preview.append(wrap);canvas.width=canvas.height=0;page.cleanup();continue;
+        }
         let ocr;
         try { ocr = await readPage(blob); }
         catch { unreadPages.push(n);ocr = {width:canvas.width,height:canvas.height,lines:[]}; }
@@ -1414,7 +1445,7 @@ function pdfLowerVowelIssues(operatorList, OPS) {
     }finally{await pdf.destroy();}
   }
 
-  const api={refineThaiMarks,correctionWordSpan,missingStackedTone,lines,locate,read,reanchor,renderLocal,preserveOriginal,canMark,annotatePdf,pdfLowerVowelIssues,annotatePdfLayout};
+  const api={refineThaiMarks,correctionWordSpan,missingStackedTone,lines,locate,read,reanchor,renderLocal,preserveOriginal,canMark,annotatePdf,pdfLowerVowelIssues,annotatePdfLayout,pdfSourceMatches};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   else root.HooHooWordLocator=api;
 })(typeof window==='undefined'?globalThis:window);

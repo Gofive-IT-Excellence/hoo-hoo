@@ -788,3 +788,25 @@ test('PDF source evidence excludes OCR substitutions while keeping a literal sou
  const realEnglish=audit.verifyPdfReport({corrections:[{wrong:'tem',correct:'term'}]},{source_text:'the tem of the agreement'});
  assert.equal(realEnglish.corrections.length,1);
 });
+
+
+test('literal PDF text recovers missing letters that OCR silently repaired',()=>{
+ const report={corrections:[],checked:2,total:2};
+ const result=audit.verifyPdfReport(report,{source_text:'วันก;ำนดชำระ จำนวนเงินทังหมด'});
+ assert.deepEqual(result.corrections.map(c=>[c.wrong,c.correct]),[['กำนด','กำหนด'],['ทัง','ทั้ง']]);
+ assert.equal(audit.verifyPdfReport(report,{source_text:'วันกำหนดชำระ จำนวนเงินทั้งหมด'}).corrections.length,0);
+});
+
+test('PDF embedded glyphs locate missing tone and missing letter without another OCR pass',()=>{
+ const text='วันก;ำนดชำระ จำนวนเงินทังหมด';
+ const source={chars:[...text].map((text,i)=>({text,box:[i*10,10,i*10+8,25]}))};
+ for(const wrong of ['กำนด','ทัง']){
+  const matches=locator.pdfSourceMatches(source,wrong);
+  assert.equal(matches.length,1);
+  assert.equal(matches[0].box[0],text.indexOf(wrong==='กำนด'?'ก;ำนด':wrong)*10);
+ }
+ const correct='กำหนด ทั้งหมด';
+ const correctSource={chars:[...correct].map((text,i)=>({text,box:[i*10,10,i*10+8,25]}))};
+ assert.equal(locator.pdfSourceMatches(correctSource,'ทัง').length,0);
+ assert.equal(locator.pdfSourceMatches(correctSource,'กำนด').length,0);
+});

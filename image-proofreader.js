@@ -215,10 +215,22 @@
     return original;
   }
 
+  // Some embedded Thai fonts encode the upper component of sara am as a semicolon.
+  const pdfLiteral = text => String(text||'').replace(/;า/g,'ำ').replace(/;/g,'').normalize('NFC');
   function verifyPdfReport(report, payload) {
     if (typeof payload.source_text !== 'string' || !payload.source_text.trim()) return report;
-    const source=compact(payload.source_text);
-    const corrections=report.corrections.filter(c=>{
+    const source=compact(pdfLiteral(payload.source_text));
+    const candidates=[...report.corrections];
+    // Recover high-confidence missing letters/tones from literal PDF text that OCR may repair.
+    for(const [wrong,correct,pattern] of [
+      ['กำนด','กำหนด',/กำนด(?=ชำระ|การ|ส่ง|ไว้|วัน|เวลา|\s|$)/u],
+      ['ทัง','ทั้ง',/ทัง(?=หมด|สิ้น|สอง|สาม|หลาย|นี้|นั้น)/u],
+    ]){
+      if(pattern.test(pdfLiteral(payload.source_text).replace(/\s/g,''))&&!candidates.some(c=>c.wrong===wrong&&c.correct===correct)){
+        candidates.push({wrong,correct,indices:[]});
+      }
+    }
+    const corrections=candidates.filter(c=>{
       const word=compact(c.wrong);
       if(/^[\x00-\x7f]+$/.test(word)){
         const literal=word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
@@ -232,7 +244,7 @@
       return false;
     });
     return {...report,corrections,sourceVerified:true,
-      unverifiedCount:report.corrections.length-corrections.length};
+      unverifiedCount:candidates.length-corrections.length};
   }
 
   async function runDocument(file, {signal, onProgress} = {}) {
@@ -267,7 +279,7 @@
     } else doc.body.append(markDocumentText(doc, payload, report));
     doc.querySelectorAll('.correction-panel mark').forEach(n=>n.className='correction-wrong');
     doc.querySelectorAll('.correction-panel b').forEach(n=>n.className='correction-correct');
-    return {...result, html:'<!doctype html>'+doc.documentElement.outerHTML};
+    return {...result, sourcePages:payload.source_pages, html:'<!doctype html>'+doc.documentElement.outerHTML};
   }
   const api = {reviewCorrection, plan, parse, audit, render, run, runDocument, markDocumentText, verifyPdfReport};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

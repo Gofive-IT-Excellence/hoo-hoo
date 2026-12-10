@@ -155,7 +155,7 @@ def document_health():
 
 @app.post("/document/text")
 def extract_document_text():
-    from document_text import text_lines, pack_lines, pdf_source_text
+    from document_text import text_lines, pack_lines, pdf_source_text, pdf_source_pages
     upload = request.files.get("fileA")
     if not upload:
         return jsonify({"error": "missing fileA"}), 400
@@ -168,6 +168,7 @@ def extract_document_text():
         source = pdf_source_text(data, result["text"])
         if source is not None:
             result["source_text"] = source
+            result["source_pages"] = pdf_source_pages(data)
         return jsonify(result)
     except (ValueError, UnicodeError, KeyError) as error:
         return jsonify({"error": str(error)}), 400

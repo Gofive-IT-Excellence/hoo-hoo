@@ -74,3 +74,33 @@ def pdf_source_text(data, ocr_text):
     except Exception:
         return None
     return None
+
+
+def pdf_source_pages(data):
+    """Literal embedded glyphs with normalized boxes; used only with a complete text layer."""
+    import pypdfium2 as pdfium
+    pages = []
+    with pdfium.PdfDocument(data.lstrip()) as document:
+        if len(document) > 20:
+            return []
+        remaining = 50000
+        for page in document:
+            width, height = page.get_size()
+            textpage = page.get_textpage()
+            chars = []
+            try:
+                count = textpage.count_chars()
+                if count > remaining:
+                    return []
+                remaining -= count
+                for index in range(count):
+                    text = textpage.get_text_range(index=index, count=1)
+                    left, bottom, right, top = textpage.get_charbox(index)
+                    chars.append({'text': text, 'box': [round(left/width*1000,3),
+                        round((height-top)/height*1000,3),round(right/width*1000,3),
+                        round((height-bottom)/height*1000,3)]})
+                pages.append({'chars': chars})
+            finally:
+                textpage.close()
+                page.close()
+    return pages
