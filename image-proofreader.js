@@ -225,6 +225,7 @@
     for(const [wrong,correct,pattern] of [
       ['กำนด','กำหนด',/กำนด(?=ชำระ|การ|ส่ง|ไว้|วัน|เวลา|\s|$)/u],
       ['ทัง','ทั้ง',/ทัง(?=หมด|สิ้น|สอง|สาม|หลาย|นี้|นั้น)/u],
+      ['ล่ะเอียด','ละเอียด',/(?:ราย|รำย)ล่ะเอียด/u],
     ]){
       if(pattern.test(pdfLiteral(payload.source_text).replace(/\s/g,''))&&!candidates.some(c=>c.wrong===wrong&&c.correct===correct)){
         candidates.push({wrong,correct,indices:[]});

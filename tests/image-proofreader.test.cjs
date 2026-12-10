@@ -810,3 +810,14 @@ test('PDF embedded glyphs locate missing tone and missing letter without another
  assert.equal(locator.pdfSourceMatches(correctSource,'ทัง').length,0);
  assert.equal(locator.pdfSourceMatches(correctSource,'กำนด').length,0);
 });
+
+
+test('PDF compound spelling is recovered when OCR has already repaired the extra tone',()=>{
+ for(const source_text of ['รายล่ะเอียดสินค้า','รำยล่ะเอียดสินค้า']){
+  const result=audit.verifyPdfReport({corrections:[],checked:1,total:1},{source_text});
+  assert.deepEqual(result.corrections.map(c=>[c.wrong,c.correct]),[['ล่ะเอียด','ละเอียด']]);
+ }
+ for(const source_text of ['รายละเอียดสินค้า','รำยละเอียดสินค้า','ผู้ซื้อรายละหนึ่งชิ้น']){
+  assert.equal(audit.verifyPdfReport({corrections:[]},{source_text}).corrections.length,0);
+ }
+});
