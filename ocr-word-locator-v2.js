@@ -1290,7 +1290,7 @@
         // locate() rejects partial words such as รถยนต inside correct รถยนต์.
         const pageCandidates=[...candidates];
         const pageLines=[...(ocr.refinedLines||[]),...ocr.lines];
-        for(const [wrong,correct] of ['รถยนต','ประกน'].map(wrong=>[wrong,clearPairs.get(wrong)])){
+        for(const [wrong,correct] of (doc.body.dataset.sourceTextVerified==='true'?[]:['รถยนต','ประกน']).map(wrong=>[wrong,clearPairs.get(wrong)])){
           if(pageCandidates.some(c=>c.wrong===wrong&&c.correct===correct))continue;
           if(locate(pageLines,wrong,true).some(hit=>canMark(wrong,correct,hit.line)))
             pageCandidates.push({wrong,correct});

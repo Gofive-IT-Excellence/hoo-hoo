@@ -155,7 +155,7 @@ def document_health():
 
 @app.post("/document/text")
 def extract_document_text():
-    from document_text import text_lines, pack_lines
+    from document_text import text_lines, pack_lines, pdf_source_text
     upload = request.files.get("fileA")
     if not upload:
         return jsonify({"error": "missing fileA"}), 400
@@ -165,6 +165,9 @@ def extract_document_text():
                                        document_ocr.read_lines, document_ocr.read_words))
         native = not data.lstrip().startswith(b"%PDF") and (upload.filename or "").lower().endswith((".doc", ".docx", ".txt"))
         result["engine"] = "native-text" if native else "aksonocr-lite"
+        source = pdf_source_text(data, result["text"])
+        if source is not None:
+            result["source_text"] = source
         return jsonify(result)
     except (ValueError, UnicodeError, KeyError) as error:
         return jsonify({"error": str(error)}), 400

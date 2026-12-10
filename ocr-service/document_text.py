@@ -47,3 +47,30 @@ def pack_lines(lines):
     if len(result) > 300 or sum(map(len, result)) > 50000:
         raise ValueError('เอกสารยาวเกินกำหนด กรุณาแบ่งไฟล์แล้วส่งตรวจใหม่')
     return {'text': '\n'.join(result), 'regions': [{'text': t, 'bbox': [0,0,1000,1000]} for t in result]}
+
+
+def pdf_source_text(data, ocr_text):
+    """Use a sufficiently complete embedded text layer as independent OCR evidence."""
+    if not data.lstrip().startswith(b'%PDF'):
+        return None
+    try:
+        import pypdfium2 as pdfium
+        with pdfium.PdfDocument(data.lstrip()) as document:
+            if len(document) > 20:
+                return None
+            texts = []
+            for page in document:
+                textpage = page.get_textpage()
+                try:
+                    texts.append(textpage.get_text_range())
+                finally:
+                    textpage.close()
+                    page.close()
+        text = '\n'.join(texts)
+        native_size = sum(not c.isspace() for c in text)
+        ocr_size = sum(not c.isspace() for c in ocr_text)
+        if native_size >= max(1, ocr_size * .7) and len(text) <= 50000:
+            return text
+    except Exception:
+        return None
+    return None

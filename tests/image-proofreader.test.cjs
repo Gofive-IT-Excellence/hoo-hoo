@@ -774,3 +774,17 @@ test('document corrections remain visible when PDF coordinates cannot be confirm
   assert.ok(![...doc.querySelectorAll('style')].some(s=>/correction-panel\{display:none/.test(s.textContent)));
  } finally {global.fetch=originalFetch;}
 });
+
+
+test('PDF source evidence excludes OCR substitutions while keeping a literal source typo',()=>{
+ const corrections=[['reqistered','registered'],['tem','term'],['ทะเบี้ยน','ทะเบียน'],['5.101%','5.10%'],['ข้อตวาม','ข้อความ']].map(([wrong,correct])=>({wrong,correct}));
+ const report={corrections,checked:12,total:12};
+ const source_text='Name registered; terms and items; นายทะเบียน; 5.10%; ข้อตวาม';
+ const result=audit.verifyPdfReport(report,{source_text});
+ assert.deepEqual(result.corrections,[{wrong:'ข้อตวาม',correct:'ข้อความ'}]);
+ assert.equal(result.unverifiedCount,4);
+ assert.equal(result.checked,12);
+ assert.deepEqual(audit.verifyPdfReport(report,{}),report);
+ const realEnglish=audit.verifyPdfReport({corrections:[{wrong:'tem',correct:'term'}]},{source_text:'the tem of the agreement'});
+ assert.equal(realEnglish.corrections.length,1);
+});

@@ -215,17 +215,43 @@
     return original;
   }
 
+  function verifyPdfReport(report, payload) {
+    if (typeof payload.source_text !== 'string' || !payload.source_text.trim()) return report;
+    const source=compact(payload.source_text);
+    const corrections=report.corrections.filter(c=>{
+      const word=compact(c.wrong);
+      if(/^[\x00-\x7f]+$/.test(word)){
+        const literal=word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+        return new RegExp('(^|[^a-z0-9])'+literal+'(?![a-z0-9])','i').test(payload.source_text);
+      }
+      let start=source.indexOf(word);
+      while(start>=0){
+        if(!/^[\p{M}]/u.test(source.slice(start+word.length)))return true;
+        start=source.indexOf(word,start+Math.max(1,word.length));
+      }
+      return false;
+    });
+    return {...report,corrections,sourceVerified:true,
+      unverifiedCount:report.corrections.length-corrections.length};
+  }
+
   async function runDocument(file, {signal, onProgress} = {}) {
     const form = new FormData(); form.append('fileA', file);
     const response = await fetch('/document/text', {method:'POST', body:form,
       signal:AbortSignal.any([signal, AbortSignal.timeout(180_000)].filter(Boolean))});
     const payload = await response.json();
     if (!response.ok) throw Error(payload.error || 'อ่านเอกสารไม่สำเร็จ');
-    const report = await audit(payload, localRequest(signal, '/document/proofread'), {signal,onProgress,batchSize:6,maxChars:1800});
+    const report = verifyPdfReport(await audit(payload, localRequest(signal, '/document/proofread'), {signal,onProgress,batchSize:6,maxChars:1800}),payload);
     const result = render(report, '');
     const doc = new DOMParser().parseFromString(result.html, 'text/html');
     doc.querySelector('.wrapper').remove();
     doc.body.classList.add('document-hover-view');
+    if(report.sourceVerified){
+      doc.body.dataset.sourceTextVerified='true';
+      const note=doc.createElement('p');
+      note.textContent='คำแนะนำ '+report.corrections.length+' รายการที่พบคำเดิมในชั้นข้อความ PDF ต้นฉบับ · ไม่นับอีก '+report.unverifiedCount+' รายการที่ยังยืนยันกับต้นฉบับไม่ได้';
+      doc.querySelector('.correction-panel').before(note);
+    }
     const style = doc.createElement('style');
     style.textContent = '.document-word{position:relative;background:rgba(239,68,68,.28);text-decoration:none;border-radius:2px;cursor:help}.document-word:hover::after,.document-word:focus::after{content:attr(data-correction);position:absolute;bottom:100%;left:0;z-index:10;background:#fff;color:#172033;border:1px solid #dc2626;border-radius:4px;padding:3px 7px;white-space:nowrap;text-decoration:none;font:16px/1.5 Arial,Tahoma,sans-serif}';
     doc.head.append(style);
@@ -243,7 +269,7 @@
     doc.querySelectorAll('.correction-panel b').forEach(n=>n.className='correction-correct');
     return {...result, html:'<!doctype html>'+doc.documentElement.outerHTML};
   }
-  const api = {reviewCorrection, plan, parse, audit, render, run, runDocument, markDocumentText};
+  const api = {reviewCorrection, plan, parse, audit, render, run, runDocument, markDocumentText, verifyPdfReport};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.HooHooImageAudit = api;
 })(typeof window === 'undefined' ? globalThis : window);
