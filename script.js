@@ -569,6 +569,7 @@ setProgress(browserOcr ? "กำลังส่งข้อความและ
 
     if (html) {
       let finalHtml = html;
+      if(effectiveMode === "text-proofreader") usageDetails=window.HooHooUsage?.fromHtml(html,fileA.name);
       let needsReview = effectiveMode === 'single' || Boolean(json.incomplete);
       let noVerifiedLines = Boolean(json.incomplete && json.lineCoverage?.checked === 0);
       if (effectiveMode === 'single' && /^image\//.test(fileA.type)) {
@@ -622,7 +623,7 @@ setProgress(browserOcr ? "กำลังส่งข้อความและ
       if (!isCurrentRequest()) return;
       resultBox.classList.remove("is-loading");
       renderResultHtml(finalHtml);
-      usageDetails=window.HooHooUsage?.fromHtml(finalHtml,fileA.name);
+      usageDetails=usageDetails || window.HooHooUsage?.fromHtml(finalHtml,fileA.name);
       usageStatus=(json.incomplete||noVerifiedLines)?"ERROR":"SUCCESS"; usageOutcome=(json.incomplete||noVerifiedLines)?"partial":"complete"; usageCount=Number.isInteger(json.correctionCount)?json.correctionCount:null;
       statusText.textContent = noVerifiedLines
         ? 'ยังยืนยันผลตรวจไม่ได้'
@@ -652,6 +653,7 @@ ${JSON.stringify(json, null, 2)}
     resultBox.textContent = error.name === "TimeoutError"
       ? "บริการตรวจเอกสารใช้เวลานานเกินกำหนด กรุณาลองส่งใหม่หรือแบ่งเอกสารเป็นไฟล์ย่อย"
       : `ตรวจเอกสารไม่สำเร็จ: ${error.message}`;
+    usageDetails={file_name:fileA.name,bot_output:resultBox.textContent,corrections:[]};
     statusText.textContent = "ประมวลผลไม่สำเร็จ";
   } finally {
     usage?.finish(usageStatus,usageCount,controller.signal.aborted?"cancelled":usageOutcome,usageDetails);
