@@ -126,3 +126,16 @@ class PunctuationCorrectionTests(unittest.TestCase):
     def test_real_missing_vowel_is_still_checked(self):
         result = validate_result({'lines':[{'id':0,'corrections':[{'wrong':'จังหวด','correct':'จังหวัด'}]}]}, [{'id':0,'text':'จังหวด.'}])
         self.assertEqual(result['lines'][0]['corrections'], [{'wrong':'จังหวด','correct':'จังหวัด'}])
+
+class DocumentGatewayTests(unittest.TestCase):
+    def test_document_uses_gateway_and_server_secret(self):
+        def opener(request, **kwargs):
+            body = json.loads(request.data)
+            self.assertEqual(request.full_url, 'https://llm-gateway.tks.co.th/v1/chat/completions')
+            self.assertEqual(request.get_header('Authorization'), 'Bearer test-document-key')
+            self.assertEqual(body['model'], 'gemma-4-31B-it-qat-w4a16')
+            self.assertNotIn('test-document-key', request.data.decode())
+            return io.StringIO(json.dumps({'choices':[{'finish_reason':'stop','message':{
+                'content':json.dumps({'lines':[{'id':0,'corrections':[]}]})}}]}))
+        with patch.dict(os.environ, {'DOCUMENT_LLM_API_KEY':'test-document-key'}):
+            self.assertEqual(proofread([{'id':0,'text':'ข้อมูล'}], document=True, opener=opener)['unchecked'], [])

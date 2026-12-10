@@ -203,19 +203,19 @@ test('local model batches never overlap when one document has many regions', asy
   assert.equal(result.checked, 14);
 });
 
-test('document audits use only local extraction and proofreading and escape source HTML', async () => {
+test('document audits use document endpoint and escape source HTML', async () => {
   const originalFetch = global.fetch;
   const calls = [];
   global.fetch = async (url, options) => {
     calls.push(url);
     if (url === '/document/text') return {ok:true,json:async()=>({text:'ข้อมูล <script>bad()</script>',regions:[row('ข้อมูล <script>bad()</script>',0)]})};
-    assert.equal(url, '/proofread');
+    assert.equal(url, '/document/proofread');
     const {lines} = JSON.parse(options.body);
     return {ok:true,status:200,json:async()=>({lines:lines.map(line=>({id:line.id,corrections:[]}))})};
   };
   try {
     const result = await audit.runDocument(new File(['ข้อมูล'], 'test.txt'));
-    assert.deepEqual(calls, ['/document/text','/proofread']);
+    assert.deepEqual(calls, ['/document/text','/document/proofread']);
     assert.equal(result.incomplete, false);
     const doc = new DOMParser().parseFromString(result.html,'text/html');
     assert.equal(doc.querySelectorAll('script').length,0);

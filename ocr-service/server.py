@@ -9,7 +9,7 @@ import os
 import traceback
 import io
 import threading
-from proofreading import configured, proofread, validate_lines, LOCAL_MODEL, ModelBusy
+from proofreading import configured, proofread, validate_lines, LOCAL_MODEL, ModelBusy, document_key
 
 from usage_store import usage
 from chat_gateway import chat_gateway
@@ -41,9 +41,11 @@ def proofreading_health():
     return jsonify({"configured": configured(), "engine": "local-llama.cpp", "model": LOCAL_MODEL})
 
 
+@app.post("/document/proofread")
 @app.post("/proofread")
 def run_proofreading():
-    if not configured():
+    document = request.path == "/document/proofread"
+    if not (document_key() if document else configured()):
         return jsonify({"error": "Proofreading model is not configured"}), 503
     data = request.get_json(silent=True) or {}
     try:
@@ -51,7 +53,7 @@ def run_proofreading():
     except ValueError as error:
         return jsonify({"error": str(error)}), 400
     try:
-        return jsonify(proofread(lines))
+        return jsonify(proofread(lines, document=document))
     except ModelBusy:
         return jsonify({"error": "บริการกำลังตรวจเอกสารอีกชุด กรุณารอสักครู่"}), 429, {"Retry-After": "5"}
     except RuntimeError:

@@ -10,6 +10,21 @@ from urllib.error import HTTPError, URLError
 LOCAL_URL = "http://127.0.0.1:5056/v1/chat/completions"
 LOCAL_MODEL = "qwen3-8b"
 MODEL_LOCK = threading.Lock()
+DOCUMENT_LOCK = threading.Lock()
+DOCUMENT_MODEL = "gemma-4-31B-it-qat-w4a16"
+DOCUMENT_URL = "https://llm-gateway.tks.co.th/v1/chat/completions"
+
+
+def document_key():
+    from pathlib import Path
+    key = os.environ.get("DOCUMENT_LLM_API_KEY", "").strip()
+    if not key:
+        try:
+            key = Path("/app/data/document-llm-key").read_text().strip()
+        except OSError:
+            pass
+    return key
+
 LOCAL_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 SYSTEM_PROMPT = """คุณคือผู้ตรวจพิสูจน์อักษรภาษาไทยและอังกฤษ ตรวจทุกคำในแต่ละบรรทัดตามบริบท
 ไม่ใช่เพียงคำผิดที่คุ้นเคย หาอักษรและสระที่หายไป เกิน สลับ หรือแทนตัวผิด รวมทั้งวรรณยุกต์และการันต์
@@ -167,23 +182,31 @@ def validate_result(result, lines):
     return {"lines": checked, "unchecked": [i for i in source if i not in {r["id"] for r in checked}]}
 
 
-def proofread(lines, *, opener=None):
+def proofread(lines, *, opener=None, document=False):
     opener = opener or LOCAL_OPENER.open
     lines = validate_lines(lines)
-    # Fixed loopback endpoint: old Gateway variables and keys are deliberately ignored.
+    # Image audits stay on loopback; only document audits use the fixed internal gateway.
     body = {
-        "model": LOCAL_MODEL,
+        "model": DOCUMENT_MODEL if document else LOCAL_MODEL,
         "temperature": 0, "max_tokens": 1536,
         "chat_template_kwargs": {"enable_thinking": False}, "reasoning_effort": "none",
         "response_format": {"type": "json_object", "schema": result_schema(lines)},
         "messages": [{"role": "system", "content": SYSTEM_PROMPT},
                      {"role": "user", "content": json.dumps(lines, ensure_ascii=False)}],
     }
-    request = urllib.request.Request(LOCAL_URL, data=json.dumps(body).encode(), headers={
-        "Content-Type": "application/json",
-    })
+    headers = {"Content-Type": "application/json"}
+    if document:
+        key = document_key()
+        if not key:
+            raise RuntimeError("Document model is not configured")
+        headers["Authorization"] = "Bearer " + key
+        for field in ("chat_template_kwargs", "reasoning_effort", "response_format"):
+            body.pop(field, None)
+    request = urllib.request.Request(DOCUMENT_URL if document else LOCAL_URL,
+                                    data=json.dumps(body).encode(), headers=headers)
+    lock = DOCUMENT_LOCK if document else MODEL_LOCK
     # Never occupy both web threads waiting for the same generation slot.
-    if not MODEL_LOCK.acquire(blocking=False):
+    if not lock.acquire(blocking=False):
         raise ModelBusy("Local proofreading model is busy")
     try:
         with opener(request, timeout=120) as response:
@@ -191,7 +214,7 @@ def proofread(lines, *, opener=None):
     except (HTTPError, URLError, TimeoutError, json.JSONDecodeError) as error:
         raise RuntimeError("Local proofreading model request failed") from error
     finally:
-        MODEL_LOCK.release()
+        lock.release()
     choices = data.get("choices") if isinstance(data, dict) else None
     if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
         raise RuntimeError("Local proofreading model returned no result")

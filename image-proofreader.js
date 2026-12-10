@@ -149,12 +149,12 @@
       lineCoverage: {total: report.total, checked: report.checked, unchecked: report.unchecked}};
   }
 
-  function localRequest(signal) {
+  function localRequest(signal, endpoint = '/proofread') {
     return async rows => {
       signal?.throwIfAborted();
       for (let attempt = 0; attempt < 4; attempt++) {
         signal?.throwIfAborted();
-        const response = await fetch('/proofread', {
+        const response = await fetch(endpoint, {
           method: 'POST', headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({lines: rows.map(row => ({id: row.index, text: row.text}))}),
           signal: AbortSignal.any([signal, AbortSignal.timeout(150_000)].filter(Boolean)),
@@ -221,7 +221,7 @@
       signal:AbortSignal.any([signal, AbortSignal.timeout(180_000)].filter(Boolean))});
     const payload = await response.json();
     if (!response.ok) throw Error(payload.error || 'อ่านเอกสารไม่สำเร็จ');
-    const report = await audit(payload, localRequest(signal), {signal,onProgress});
+    const report = await audit(payload, localRequest(signal, '/document/proofread'), {signal,onProgress});
     const result = render(report, '');
     const doc = new DOMParser().parseFromString(result.html, 'text/html');
     doc.querySelector('.wrapper').remove();
