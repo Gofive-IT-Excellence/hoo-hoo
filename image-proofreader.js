@@ -21,13 +21,13 @@
     return {wrong,correct};
   }
 
-  function plan(payload) {
+  function plan(payload, {batchSize=3,maxChars=450} = {}) {
     const rows = payload.regions.map((region, index) => ({...region, index}));
     const eligible = rows.filter(row => compact(row.text) && validBox(row.bbox));
     const batches = [];
     let batch = [], chars = 0;
     for (const row of eligible) {
-      if (batch.length && (batch.length >= 3 || chars + row.text.length > 450)) {
+      if (batch.length && (batch.length >= batchSize || chars + row.text.length > maxChars)) {
         batches.push(batch); batch = []; chars = 0;
       }
       batch.push(row); chars += row.text.length;
@@ -83,8 +83,8 @@
     return {corrections, checked};
   }
 
-  async function audit(payload, request, {signal, onProgress = () => {}} = {}) {
-    const {rows, batches} = plan(payload);
+  async function audit(payload, request, {signal, onProgress = () => {}, batchSize=3, maxChars=450} = {}) {
+    const {rows, batches} = plan(payload, {batchSize,maxChars});
     const checked = new Set(), corrections = new Map();
     const failures = [];
     let completed = 0;
@@ -162,7 +162,7 @@
         if (response.status === 429 && attempt < 3) {
           await new Promise((resolve, reject) => {
             const abort = () => { clearTimeout(timer); reject(signal.reason); };
-            const timer = setTimeout(() => { signal?.removeEventListener('abort', abort); resolve(); }, 5000 * 2 ** attempt);
+            const timer = setTimeout(() => { signal?.removeEventListener('abort', abort); resolve(); }, Math.max(5000 * 2 ** attempt, Math.min(60, Number(response.headers?.get?.('Retry-After')) || 0) * 1000));
             signal?.addEventListener('abort', abort, {once:true});
           });
           continue;
@@ -221,14 +221,13 @@
       signal:AbortSignal.any([signal, AbortSignal.timeout(180_000)].filter(Boolean))});
     const payload = await response.json();
     if (!response.ok) throw Error(payload.error || 'อ่านเอกสารไม่สำเร็จ');
-    const report = await audit(payload, localRequest(signal, '/document/proofread'), {signal,onProgress});
+    const report = await audit(payload, localRequest(signal, '/document/proofread'), {signal,onProgress,batchSize:6,maxChars:1800});
     const result = render(report, '');
     const doc = new DOMParser().parseFromString(result.html, 'text/html');
     doc.querySelector('.wrapper').remove();
     doc.body.classList.add('document-hover-view');
-    doc.querySelector('.correction-panel').setAttribute('style', 'display:none!important');
     const style = doc.createElement('style');
-    style.textContent = '.correction-panel{display:none!important}.document-word{position:relative;background:rgba(239,68,68,.28);text-decoration:none;border-radius:2px;cursor:help}.document-word:hover::after,.document-word:focus::after{content:attr(data-correction);position:absolute;bottom:100%;left:0;z-index:10;background:#fff;color:#172033;border:1px solid #dc2626;border-radius:4px;padding:3px 7px;white-space:nowrap;text-decoration:none;font:16px/1.5 Arial,Tahoma,sans-serif}';
+    style.textContent = '.document-word{position:relative;background:rgba(239,68,68,.28);text-decoration:none;border-radius:2px;cursor:help}.document-word:hover::after,.document-word:focus::after{content:attr(data-correction);position:absolute;bottom:100%;left:0;z-index:10;background:#fff;color:#172033;border:1px solid #dc2626;border-radius:4px;padding:3px 7px;white-space:nowrap;text-decoration:none;font:16px/1.5 Arial,Tahoma,sans-serif}';
     doc.head.append(style);
     if (/\.pdf$/i.test(file.name) || /pdf/i.test(file.type)) {
       const preview = doc.createElement('div'); preview.className='pdf-overlay-viewer';

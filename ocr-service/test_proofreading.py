@@ -134,8 +134,20 @@ class DocumentGatewayTests(unittest.TestCase):
             self.assertEqual(request.full_url, 'https://llm-gateway.tks.co.th/v1/chat/completions')
             self.assertEqual(request.get_header('Authorization'), 'Bearer test-document-key')
             self.assertEqual(body['model'], 'gemma-4-31B-it-qat-w4a16')
+            self.assertEqual(body['chat_template_kwargs'], {'enable_thinking':False})
+            self.assertEqual(body['max_tokens'], 4096)
             self.assertNotIn('test-document-key', request.data.decode())
             return io.StringIO(json.dumps({'choices':[{'finish_reason':'stop','message':{
                 'content':json.dumps({'lines':[{'id':0,'corrections':[]}]})}}]}))
         with patch.dict(os.environ, {'DOCUMENT_LLM_API_KEY':'test-document-key'}):
             self.assertEqual(proofread([{'id':0,'text':'ข้อมูล'}], document=True, opener=opener)['unchecked'], [])
+
+    def test_document_accepts_json_fence_and_preserves_real_typo(self):
+        result={'lines':[{'id':144,'corrections':[{'wrong':'ข้อตวาม','correct':'ข้อความ'}]}]}
+        def opener(*args, **kwargs):
+            return io.StringIO(json.dumps({'choices':[{'finish_reason':'stop','message':{
+                'content':'```json\n'+json.dumps(result)+'\n```'}}]}))
+        with patch.dict(os.environ, {'DOCUMENT_LLM_API_KEY':'test-document-key'}):
+            actual=proofread([{'id':144,'text':'ข้อตวาม'}],document=True,opener=opener)
+        self.assertEqual(actual['lines'],result['lines'])
+        self.assertEqual(actual['unchecked'],[])

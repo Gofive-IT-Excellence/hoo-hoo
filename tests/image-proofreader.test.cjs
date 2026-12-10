@@ -532,7 +532,7 @@ test('nested-word filtering respects the source occurrence and preserves other n
   assert.equal(output.located,3);
 });
 
-test('document text keeps original words, hides the list, and exposes corrections only on hover/focus', async () => {
+test('document text keeps original words and shows correction list alongside hover targets', async () => {
   const originalFetch=global.fetch;
   global.fetch=async url=>url==='/document/text'
     ? {ok:true,json:async()=>({text:'พนักงน <script>\nพนักงน',regions:[row('พนักงน <script>',0),row('พนักงน',1)]})}
@@ -545,10 +545,10 @@ test('document text keeps original words, hides the list, and exposes correction
     assert.equal(doc.querySelector('.document-word').title,'พนักงาน');
     assert.equal(doc.querySelector('.document-word').dataset.correction,'พนักงาน');
     assert.equal(doc.querySelectorAll('script').length,0);
-    assert.match(doc.head.textContent,/\.correction-panel\{display:none!important\}/);
+    assert.doesNotMatch(doc.head.textContent,/\.correction-panel\{display:none!important\}/);
     assert.match(doc.head.textContent,/\.document-word:hover::after/);
-    assert.equal(doc.querySelector('.correction-panel').style.getPropertyPriority('display'),'important');
-    assert.equal(doc.querySelector('.correction-panel').style.display,'none');
+    assert.equal(doc.querySelector('.correction-panel').style.getPropertyPriority('display'),'');
+    assert.equal(doc.querySelector('.correction-panel').style.display,'');
   } finally {global.fetch=originalFetch;}
 });
 
@@ -757,4 +757,20 @@ test('correct brand spelling and longer personal names do not receive the karan 
   const r=region(text,30);const result=locator.reanchor(audit.render({total:1,checked:1,unchecked:[],corrections:[]},'test.png').html,{width:800,height:200,paddleRegions:[r],lines:[{text,confidence:95,glyphs:r.characters}]});
   assert.equal(result.reviewCount,0,text);assert.equal(result.located,0,text);
  }
+});
+
+
+test('document corrections remain visible when PDF coordinates cannot be confirmed', async () => {
+ const originalFetch=global.fetch;
+ global.fetch=async url=>url==='/document/text'
+  ? {ok:true,json:async()=>({text:'ข้อตวาม',regions:[row('ข้อตวาม',0)]})}
+  : {ok:true,status:200,json:async()=>({lines:[{id:0,corrections:[{wrong:'ข้อตวาม',correct:'ข้อความ'}]}]})};
+ try {
+  const result=await audit.runDocument(new File(['pdf'],'sample.pdf',{type:'application/pdf'}));
+  const doc=new DOMParser().parseFromString(result.html,'text/html');
+  assert.equal(result.correctionCount,1);
+  assert.match(doc.querySelector('.correction-panel').textContent,/ข้อตวาม.*ข้อความ/);
+  assert.ok(!doc.querySelector('.correction-panel').getAttribute('style')?.includes('display:none'));
+  assert.ok(![...doc.querySelectorAll('style')].some(s=>/correction-panel\{display:none/.test(s.textContent)));
+ } finally {global.fetch=originalFetch;}
 });

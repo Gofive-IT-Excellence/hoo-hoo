@@ -111,7 +111,9 @@ def contains_complete_span(text, word):
 
 
 class ModelBusy(RuntimeError):
-    pass
+    def __init__(self, message, retry_after=5):
+        super().__init__(message)
+        self.retry_after = retry_after
 
 
 def configured():
@@ -200,7 +202,8 @@ def proofread(lines, *, opener=None, document=False):
         if not key:
             raise RuntimeError("Document model is not configured")
         headers["Authorization"] = "Bearer " + key
-        for field in ("chat_template_kwargs", "reasoning_effort", "response_format"):
+        body["max_tokens"] = 4096
+        for field in ("reasoning_effort", "response_format"):
             body.pop(field, None)
     request = urllib.request.Request(DOCUMENT_URL if document else LOCAL_URL,
                                     data=json.dumps(body).encode(), headers=headers)
@@ -211,8 +214,12 @@ def proofread(lines, *, opener=None, document=False):
     try:
         with opener(request, timeout=120) as response:
             data = json.load(response)
-    except (HTTPError, URLError, TimeoutError, json.JSONDecodeError) as error:
-        raise RuntimeError("Local proofreading model request failed") from error
+    except HTTPError as error:
+        if document and error.code == 429:
+            raise ModelBusy("Document gateway is busy", retry_after=60) from error
+        raise RuntimeError("Proofreading model request failed") from error
+    except (URLError, TimeoutError, json.JSONDecodeError) as error:
+        raise RuntimeError("Proofreading model request failed") from error
     finally:
         lock.release()
     choices = data.get("choices") if isinstance(data, dict) else None
@@ -222,6 +229,10 @@ def proofread(lines, *, opener=None, document=False):
     if choice.get("finish_reason") == "length":
         raise RuntimeError("Proofreading response was truncated")
     content = choice.get("message", {}).get("content", "")
+    if document and isinstance(content, str):
+        fence = re.fullmatch(r"\s*```(?:json)?\s*([\s\S]*?)\s*```\s*", content)
+        if fence:
+            content = fence.group(1)
     try:
         return validate_result(json.loads(content), lines)
     except (ValueError, TypeError) as error:
