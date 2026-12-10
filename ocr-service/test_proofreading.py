@@ -151,3 +151,21 @@ class DocumentGatewayTests(unittest.TestCase):
             actual=proofread([{'id':144,'text':'ข้อตวาม'}],document=True,opener=opener)
         self.assertEqual(actual['lines'],result['lines'])
         self.assertEqual(actual['unchecked'],[])
+
+
+class DocumentContextTests(unittest.TestCase):
+    def test_document_context_is_untrusted_user_data_with_original_line_ids(self):
+        def opener(request, **kwargs):
+            body=json.loads(request.data)
+            payload=json.loads(body['messages'][1]['content'])
+            self.assertEqual(payload['document_context'],'บริบทเอกสาร')
+            self.assertEqual(payload['lines'],[{'id':7,'text':'วิดิทัศน์'}])
+            self.assertNotIn('บริบทเอกสาร',body['messages'][0]['content'])
+            return io.StringIO(json.dumps({'choices':[{'finish_reason':'stop','message':{
+                'content':json.dumps({'lines':[{'id':7,'corrections':[{'wrong':'วิดิทัศน์','correct':'วีดิทัศน์'}]}]})}}]}))
+        with patch.dict(os.environ,{'DOCUMENT_LLM_API_KEY':'test-document-key'}):
+            result=proofread([{'id':7,'text':'วิดิทัศน์'}],document=True,document_context='บริบทเอกสาร',opener=opener)
+        self.assertEqual(result['unchecked'],[])
+    def test_oversized_context_is_rejected_before_request(self):
+        with self.assertRaises(ValueError):
+            proofread([{'id':0,'text':'ข้อมูล'}],document=True,document_context='ก'*6001)

@@ -184,9 +184,12 @@ def validate_result(result, lines):
     return {"lines": checked, "unchecked": [i for i in source if i not in {r["id"] for r in checked}]}
 
 
-def proofread(lines, *, opener=None, document=False):
+def proofread(lines, *, opener=None, document=False, document_context=None):
     opener = opener or LOCAL_OPENER.open
     lines = validate_lines(lines)
+    if document_context is not None and (not isinstance(document_context, str) or len(document_context)>6000):
+        raise ValueError("Document context is too large or invalid")
+    user_content = {"document_context": document_context, "lines": lines} if document and document_context else lines
     # Image audits stay on loopback; only document audits use the fixed internal gateway.
     body = {
         "model": DOCUMENT_MODEL if document else LOCAL_MODEL,
@@ -194,7 +197,7 @@ def proofread(lines, *, opener=None, document=False):
         "chat_template_kwargs": {"enable_thinking": False}, "reasoning_effort": "none",
         "response_format": {"type": "json_object", "schema": result_schema(lines)},
         "messages": [{"role": "system", "content": SYSTEM_PROMPT},
-                     {"role": "user", "content": json.dumps(lines, ensure_ascii=False)}],
+                     {"role": "user", "content": json.dumps(user_content, ensure_ascii=False)}],
     }
     headers = {"Content-Type": "application/json"}
     if document:

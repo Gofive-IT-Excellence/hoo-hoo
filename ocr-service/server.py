@@ -50,10 +50,13 @@ def run_proofreading():
     data = request.get_json(silent=True) or {}
     try:
         lines = validate_lines(data.get("lines"))
+        context = data.get("document_context") if document else None
+        if context is not None and (not isinstance(context, str) or len(context)>6000):
+            raise ValueError("Document context is too large or invalid")
     except ValueError as error:
         return jsonify({"error": str(error)}), 400
     try:
-        return jsonify(proofread(lines, document=document))
+        return jsonify(proofread(lines, document=document, document_context=context))
     except ModelBusy as error:
         return jsonify({"error": "บริการกำลังตรวจเอกสารอีกชุดหรือถึงขีดจำกัดการเรียกโมเดล กรุณารอสักครู่"}), 429, {"Retry-After": str(error.retry_after)}
     except RuntimeError:

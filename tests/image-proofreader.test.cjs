@@ -210,7 +210,8 @@ test('document audits use document endpoint and escape source HTML', async () =>
     calls.push(url);
     if (url === '/document/text') return {ok:true,json:async()=>({text:'ข้อมูล <script>bad()</script>',regions:[row('ข้อมูล <script>bad()</script>',0)]})};
     assert.equal(url, '/document/proofread');
-    const {lines} = JSON.parse(options.body);
+    const {lines,document_context} = JSON.parse(options.body);
+    assert.equal(document_context,'ข้อมูล <script>bad()</script>');
     return {ok:true,status:200,json:async()=>({lines:lines.map(line=>({id:line.id,corrections:[]}))})};
   };
   try {
@@ -820,4 +821,18 @@ test('PDF compound spelling is recovered when OCR has already repaired the extra
  for(const source_text of ['รายละเอียดสินค้า','รำยละเอียดสินค้า','ผู้ซื้อรายละหนึ่งชิ้น']){
   assert.equal(audit.verifyPdfReport({corrections:[]},{source_text}).corrections.length,0);
  }
+});
+
+
+test('legacy Thai PDF glyph codes normalize before auditing, validation and locating',()=>{
+ const source_text='หนังสือวิดิทัศน\uf70e\nและ/หรือวีดิทัศน\uf70e';
+ const payload={source_text,text:'OCR has repaired spelling',regions:[row('วีดิทัศน์',0)]};
+ const prepared=audit.documentAuditPayload(payload);
+ assert.equal(prepared.regions[0].text,'หนังสือวิดิทัศน์');
+ assert.equal(prepared.regions[1].text,'และ/หรือวีดิทัศน์');
+ const result=audit.verifyPdfReport({corrections:[{wrong:'วิดิทัศน์',correct:'วีดิทัศน์'}]},payload);
+ assert.equal(result.corrections.length,1);
+ const source={chars:[...source_text].map((text,i)=>({text,box:[i*10,10,i*10+8,25]}))};
+ assert.equal(locator.pdfSourceMatches(source,'วิดิทัศน์').length,1);
+ assert.equal(audit.pdfLiteral('ข\uf70bาพเจ\uf70bา ผู\uf70bป\uf705วย ป\uf702'), 'ข้าพเจ้า ผู้ป่วย ปี');
 });

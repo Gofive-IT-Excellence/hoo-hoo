@@ -149,14 +149,14 @@
       lineCoverage: {total: report.total, checked: report.checked, unchecked: report.unchecked}};
   }
 
-  function localRequest(signal, endpoint = '/proofread') {
+  function localRequest(signal, endpoint = '/proofread', documentContext = '') {
     return async rows => {
       signal?.throwIfAborted();
       for (let attempt = 0; attempt < 4; attempt++) {
         signal?.throwIfAborted();
         const response = await fetch(endpoint, {
           method: 'POST', headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({lines: rows.map(row => ({id: row.index, text: row.text}))}),
+          body: JSON.stringify({lines: rows.map(row => ({id: row.index, text: row.text})),...(documentContext?{document_context:documentContext}:{})}),
           signal: AbortSignal.any([signal, AbortSignal.timeout(150_000)].filter(Boolean)),
         });
         if (response.status === 429 && attempt < 3) {
@@ -216,7 +216,15 @@
   }
 
   // Some embedded Thai fonts encode the upper component of sara am as a semicolon.
-  const pdfLiteral = text => String(text||'').replace(/;า/g,'ำ').replace(/;/g,'').normalize('NFC');
+  // Legacy Thai font positional glyphs represent the same letters/marks, not spelling edits.
+  const thaiPdfPua=[0x0e10,0x0e34,0x0e35,0x0e36,0x0e37,0x0e48,0x0e49,0x0e4a,0x0e4b,0x0e4c,0x0e48,0x0e49,0x0e4a,0x0e4b,0x0e4c,0x0e0d,0x0e31,0x0e4d,0x0e47,0x0e48,0x0e49,0x0e4a,0x0e4b,0x0e4c,0x0e38,0x0e39,0x0e3a];
+  const pdfLiteral = text => String(text||'').replace(/[\uf700-\uf71a]/gu,ch=>String.fromCodePoint(thaiPdfPua[ch.codePointAt(0)-0xf700])).replace(/;า/g,'ำ').replace(/;/g,'').normalize('NFC');
+  function documentAuditPayload(payload){
+    if(typeof payload.source_text!=='string'||!/[\uf700-\uf71a]/u.test(payload.source_text))return payload;
+    const text=pdfLiteral(payload.source_text);
+    const lines=text.split(/\r?\n/u).map(t=>t.trim()).filter(Boolean);
+    return {...payload,text,regions:lines.map(text=>({text,bbox:[0,0,1000,1000]}))};
+  }
   function verifyPdfReport(report, payload) {
     if (typeof payload.source_text !== 'string' || !payload.source_text.trim()) return report;
     const source=compact(pdfLiteral(payload.source_text));
@@ -254,7 +262,10 @@
       signal:AbortSignal.any([signal, AbortSignal.timeout(180_000)].filter(Boolean))});
     const payload = await response.json();
     if (!response.ok) throw Error(payload.error || 'อ่านเอกสารไม่สำเร็จ');
-    const report = verifyPdfReport(await audit(payload, localRequest(signal, '/document/proofread'), {signal,onProgress,batchSize:6,maxChars:1800}),payload);
+    const auditPayload=documentAuditPayload(payload);
+    const textContext=String(auditPayload.text||'');
+    const documentContext=textContext.length<=6000?textContext:textContext.slice(0,2990)+'\n…\n'+textContext.slice(-2990);
+    const report = verifyPdfReport(await audit(auditPayload, localRequest(signal, '/document/proofread',documentContext), {signal,onProgress,batchSize:6,maxChars:1800}),payload);
     const result = render(report, '');
     const doc = new DOMParser().parseFromString(result.html, 'text/html');
     doc.querySelector('.wrapper').remove();
@@ -282,7 +293,7 @@
     doc.querySelectorAll('.correction-panel b').forEach(n=>n.className='correction-correct');
     return {...result, sourcePages:payload.source_pages, html:'<!doctype html>'+doc.documentElement.outerHTML};
   }
-  const api = {reviewCorrection, plan, parse, audit, render, run, runDocument, markDocumentText, verifyPdfReport};
+  const api = {reviewCorrection, plan, parse, audit, render, run, runDocument, markDocumentText, verifyPdfReport, pdfLiteral, documentAuditPayload};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.HooHooImageAudit = api;
 })(typeof window === 'undefined' ? globalThis : window);

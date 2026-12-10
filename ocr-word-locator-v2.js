@@ -1257,9 +1257,10 @@
   function pdfSourceMatches(sourcePage, wrong) {
     if(!sourcePage?.chars?.length)return [];
     const units=[];
+    const audit=typeof module!=='undefined'&&module.exports?require('./image-proofreader.js'):root.HooHooImageAudit;
     for(const glyph of sourcePage.chars){
       if(!Array.isArray(glyph.box)||glyph.box.length!==4||!glyph.box.every(Number.isFinite))continue;
-      for(const ch of String(glyph.text||'').normalize('NFC')){
+      for(const ch of (audit?.pdfLiteral?audit.pdfLiteral(glyph.text):String(glyph.text||'').normalize('NFC'))){
         if(ch!==';')units.push({ch:/\s/u.test(ch)?' ':ch,box:glyph.box});
       }
     }
