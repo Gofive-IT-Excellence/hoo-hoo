@@ -1,26 +1,27 @@
 /* Welcome media is independent of login and document processing. */
 (() => {
   const video = document.getElementById('welcome-video');
-  const sound = document.querySelector('.welcome-sound');
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   let resumeWhenVisible = false;
   async function play() { try { await video?.play(); } catch {} }
-  function syncSound() {
-    if (!video || !sound) return;
-    const enabled = !video.muted;
-    sound.textContent = enabled ? 'ปิดเสียง' : 'เปิดเสียง';
-    sound.setAttribute('aria-pressed', String(enabled));
-  }
-  if (video) {
-    video.volume = 0.65;
-    video.addEventListener('volumechange', syncSound);
-  }
-  sound?.addEventListener('click', async () => {
+  async function start() {
     if (!video) return;
-    video.muted = !video.muted;
-    syncSound();
-    await play();
-  });
+    video.volume = 0.65;
+    video.muted = false;
+    try {
+      await video.play();
+    } catch {
+      video.muted = true;
+      if (!reduced.matches) await play();
+    }
+  }
+  function unlockSound() {
+    if (!video || !document.body.classList.contains('welcome-open')) return;
+    video.muted = false;
+    play();
+  }
+  document.addEventListener('pointerdown', unlockSound, { capture: true });
+  document.addEventListener('keydown', unlockSound, { capture: true });
   document.querySelectorAll('[data-welcome-enter]').forEach(button => button.addEventListener('click', () => {
     video?.pause();
     resumeWhenVisible = false;
@@ -38,6 +39,5 @@
       play();
     }
   });
-  syncSound();
-  if (!reduced.matches) play();
+  if (!reduced.matches) start();
 })();
