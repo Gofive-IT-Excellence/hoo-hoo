@@ -15,17 +15,20 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="styles.css" />
-    <link rel="stylesheet" href="welcome.css?v=20261229-new-year-motion" />
+    <link rel="stylesheet" href="welcome.css?v=20261229-new-year-video" />
   </head>
 
   <body class="logged-out welcome-open">
     <section class="welcome-screen" aria-label="HOO HOO หน้าต้อนรับ">
       <div class="welcome-wordmark"><strong>HOO HOO</strong><span>AI Proofread</span>
         <button class="welcome-login" type="button" data-welcome-enter>เข้าสู่ระบบ</button>
+        <button class="welcome-sound" type="button" aria-controls="welcome-video" aria-pressed="false">เปิดเสียง</button>
       </div>
       <main class="welcome-main">
         <div class="welcome-media">
-          <img class="welcome-new-year" src="assets/hoo-welcome-new-year-2027.webp" alt="ฮูก HOO HOO สวมหมวกปาร์ตี้ ฉลองปีใหม่บนโต๊ะตรวจพิสูจน์อักษร" fetchpriority="high" />
+          <video id="welcome-video" muted loop playsinline preload="auto" poster="assets/hoo-welcome-new-year-2027.webp" aria-label="ฮูกฉลองปีใหม่ ขยับแว่นและปากกาตรวจคำผิด">
+            <source src="assets/hoo-welcome-new-year-2027.mp4" type="video/mp4" />
+          </video>
         </div>
       </main>
     </section>
@@ -369,6 +372,6 @@
     <script src="ocr-word-locator-v2.js?v=20261210-thai-pdf-fonts"></script>
     <script src="image-proofreader.js?v=20261210-thai-pdf-fonts"></script>
     <script src="script.js?v=20261210-pdf-glyph-boxes"></script>
-    <script src="welcome.js?v=20261229-new-year"></script>
+    <script src="welcome.js?v=20261229-new-year-video"></script>
   </body>
 </html>
